@@ -61,7 +61,7 @@ Each Assistant has an access mode, set when it is created. It cannot change late
 
 **For `noBackend`**, generate no backend code, no Session Token endpoint and no `getSessionToken`:
 
-- **Which parts of this guide apply.** Skip Step 4, the backend code and every route that needs the API key. In Step 3 the human creates the Assistant with the command below. In Step 5, use the panel of [Access modes in the frontend](#access-modes-in-the-frontend) instead of a provider with `getSessionToken`. Hard rules 2 and 4, and the `key={endUserID}` part of rule 11, apply only with a backend: the page has no session, so it sets no End User ID and no Prompt Variable, and a Client Tool handler reads public data or calls an API that checks permissions itself. The page keeps the Assistant ID and the service URL in its own public config, not in a backend. Every other hard rule applies. In the done-checks, the lines about the Session Token endpoint, the API key in the secret store, `key={endUserID}`, Client Tool handlers that call the Organization's API with the End User's credentials, and account deletion apply only with a backend.
+- **Which parts of this guide apply.** Skip Step 4, the backend code and every route that needs the API key. In Step 3 the human creates the Assistant with the command below. In Step 5, use the panel of [Access modes in the frontend](#access-modes-in-the-frontend) instead of a provider with `getSessionToken`. Hard rules 2 and 4, and the `endUserKey={endUserID}` or `key={endUserID}` part of rule 11, apply only with a backend: the page has no session, so it sets no End User ID and no Prompt Variable, and a Client Tool handler reads public data or calls an API that checks permissions itself. The page keeps the Assistant ID and the service URL in its own public config, not in a backend. Every other hard rule applies. In the done-checks, the lines about the Session Token endpoint, the API key in the secret store, `endUserKey={endUserID}` or `key={endUserID}`, Client Tool handlers that call the Organization's API with the End User's credentials, and account deletion apply only with a backend.
 - **Agent:** do not create the Assistant yourself. Give the human the command: `npx @usewisp/embed-server@<version> create-assistant --file <document.json> --access noBackend --api-key-file <file>`. The Assistant starts with `publicAccess` off. The human turns it on with `restore-assistant <assistantID>`, which refuses `--yes`, and turns it off again with `suspend-assistant <assistantID>`. The Console has the same choice and the same switch.
 - The document needs at least one allowed origin, `limits.tokensPerDay`, `limits.tokensPerMonth` and `limits.concurrentTurns`, and no Prompt Variables. Images or documents also need `limits.attachmentBytesPerDay`, documents need `limits.concurrentDocumentReads`, and dictation needs `limits.dictationSecondsPerDay`. Images and documents default to 5 per message: for text only, set `imagesPerMessage` and `documentsPerMessage` to 0.
 - These caps are the cost boundary, and every visitor shares them: one visitor can use the budget of the whole day. The per-End-User limits apply to each Browser Key, and a new key resets them.
@@ -85,7 +85,7 @@ Each rule is a requirement for the guarantee. None is enforced by the service.
 8. **MUST NOT** send the arguments of a read-only Client Tool (search, lookup, preview) to any third party (external search, analytics, logging SaaS). Send them only to the Organization's own API.
 9. **MUST** keep only trusted scripts on the pages that host the panel. Any script there (tag managers, analytics, chat widgets) runs as the End User and can read the Session Token and the Conversations. With a Browser Key, any script of the origin can use the stored key at any later time and read the Conversations of earlier visits too.
 10. **MUST NOT** set `verification="off"` outside local development. The SDK accepts it only on `localhost`, `127.0.0.1` or `[::1]`; production code must not pass it at all.
-11. **MUST** remount the provider when the signed-in End User changes (`key={endUserID}`), so nothing carries over between End Users. With a backend, **MUST** render no provider until the token source is ready: a provider without `getSessionToken` uses a Browser Key, even for one render.
+11. **MUST** give the provider the signed-in End User (`endUserKey={endUserID}` from 0.5.0, or `key={endUserID}`), so it mounts again when the End User changes and nothing carries over between End Users. **SHOULD** throw a `SessionTokenSourceError` from `getSessionToken` when the backend has nobody, or another End User, signed in: see [Follow the signed-in End User](react.md#follow-the-signed-in-end-user). With a backend, **MUST** render no provider until the token source is ready: a provider without `getSessionToken` uses a Browser Key, even for one render.
 12. **MUST NOT** tell End Users that voice features served by another provider (a voice call, a speech API) have these guarantees. Only dictation through `useDictation` does.
 
 ## Step 1. Create the Organization (the human, once)
@@ -311,7 +311,7 @@ export async function answerSessionTokenRequest(server: ServerClient, assistantI
 
 ## Step 5. The panel (frontend)
 
-Wrap the panel in `ConversationProvider` with `key={endUserID}`. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card and `createTask` as a call to the project's own API. `confirmTask` shows nothing and rejects when `signal` is already aborted, adds its `abort` listener with `{ once: true }` before it shows the card, closes the card and rejects when `signal` aborts, and removes the listener once the End User answers.
+Wrap the panel in `ConversationProvider` with `key={endUserID}`, or `endUserKey={endUserID}` from 0.5.0. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card and `createTask` as a call to the project's own API. `confirmTask` shows nothing and rejects when `signal` is already aborted, adds its `abort` listener with `{ once: true }` before it shows the card, closes the card and rejects when `signal` aborts, and removes the listener once the End User answers.
 
 This is the type-checked file `packages/react/examples/quickStartPanel.tsx`:
 
@@ -587,7 +587,7 @@ The packages are on npm: the backend installs `@usewisp/embed-server` and `@usew
 | `@usewisp/embed-sdk/toolRound` | `ToolDeclined` |
 | `@usewisp/embed-sdk/messageImages` | `InvalidMessage` |
 | `@usewisp/embed-sdk/messageDocuments` | `InvalidDocument`, the type `PreparedDocument` |
-| `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React |
+| `@usewisp/embed-sdk/client` | `createAssistantClient(...)`, the framework-free client for a frontend without React; `SessionTokenSourceError`, which `getSessionToken` throws when nobody, or another End User, is signed in, and `isSessionTokenSourceError(value)`, which also recognizes it from another copy of the SDK. Both need 0.5.0 or later |
 | `@usewisp/embed-sdk/browserKeyStore` | `defaultKeyStore()`, `createMemoryKeyStore()`, `createIndexedDBKeyStore()`, the type `BrowserKeyStore` |
 | `@usewisp/embed-protocol/sessionToken` | `sessionTokenSchema`, `SessionToken` (`{ token, expiresIn, expiresAt? }`) |
 | `@usewisp/embed-protocol/turn` | `maxMessageBytes`: the largest message, 16,384 UTF-8 bytes |
@@ -693,7 +693,7 @@ Check each line, and report the result to the human.
 - [ ] Every Client Tool handler calls the Organization's API with the user's own credentials; no handler sends arguments to a third party.
 - [ ] Replies are rendered as text, or as Markdown with raw HTML disabled and no external images or resources.
 - [ ] No `verification` prop in production code.
-- [ ] With a backend, the provider has `key={endUserID}`, and no provider renders before the token source is ready.
+- [ ] With a backend, the provider has `endUserKey={endUserID}` or `key={endUserID}`, and no provider renders before the token source is ready.
 - [ ] Each Assistant has the access mode that the human chose. A `noBackend` Assistant has the Assistant-wide caps, `imagesPerMessage` and `documentsPerMessage` at 0 unless the human wants attachments, and a prompt and Knowledge Base that any visitor may read. With a wallet scope, no provider renders while no wallet is connected.
 - [ ] `attestation_failed` shows a stop message with a reload, and nothing else.
 - [ ] Staging and production use different Assistants, and the Assistant documents are in the repository.

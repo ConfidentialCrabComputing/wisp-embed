@@ -1,4 +1,6 @@
 import type { ServerClient, ServerRequest } from "@usewisp/embed-server/serverClient";
+import { sessionTokenFor } from "./quickStartBackend.js";
+import type { SignedInUser } from "./quickStartBackend.js";
 
 /*
  * The backend snippets of the guides in docs/organizations, type-checked
@@ -138,4 +140,16 @@ export async function eraseEndUser(server: ServerClient, assistantIDs: string[],
     deleted += deletedCount;
   }
   return deleted;
+}
+
+export async function answerFollowedSessionTokenRequest(server: ServerClient, assistantID: string, endUser: SignedInUser | undefined, request: Request): Promise<Response> {
+  if (!endUser) {
+    return new Response(null, { status: 401 });
+  }
+  const expected = request.headers.get("x-expected-end-user-id");
+  if (expected !== null && expected !== encodeURIComponent(endUser.userID)) {
+    return new Response(null, { status: 409 });
+  }
+  const token = await sessionTokenFor(server, assistantID, endUser);
+  return new Response(JSON.stringify(token), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }

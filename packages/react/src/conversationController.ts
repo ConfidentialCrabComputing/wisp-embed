@@ -1,5 +1,5 @@
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
-import type { AssistantClient, ClientOptions } from "@usewisp/embed-sdk/client";
+import type { AssistantClient, ClientOptions, SessionTokenSourceError } from "@usewisp/embed-sdk/client";
 import type { BusyOutcome, Conversation } from "@usewisp/embed-sdk/conversation";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { keptIdentity } from "./messageIdentity.js";
@@ -7,7 +7,7 @@ import { statusOf } from "./conversationStatus.js";
 import type { ConversationStatus } from "./conversationStatus.js";
 import { createDictationBinding } from "./dictationBinding.js";
 import type { DictationBinding } from "./dictationBinding.js";
-import { describeFailure, isAborted, safely, sendMessage } from "./sendChain.js";
+import { describeFailure, isAborted, safely, sendMessage, tokenSourceErrorOf } from "./sendChain.js";
 import { closeSession, createSessionLoader, isAbsent, newSession, readyConversation, rememberUpdate } from "./sessionLoader.js";
 import { createCapabilityReader } from "./capabilityReader.js";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
@@ -24,6 +24,8 @@ export interface ConversationController {
   attach: (options: ClientOptions) => () => void;
   setCallbacks: (callbacks: ConversationCallbacks) => void;
   loadCapabilities: () => void;
+  tokenSourceFailed: (error: SessionTokenSourceError) => void;
+  tokenSourceSucceeded: () => void;
   controls: ConversationControls;
   tools: ToolRegistry;
   dictation: DictationBinding;
@@ -62,8 +64,14 @@ export function createConversationController(): ConversationController {
   let running = 0;
   let operations = 0;
   let waitingSends = 0;
+  const reportedSources = new WeakSet<SessionTokenSourceError>();
+  let sourceFailure: string | undefined;
   const notifyError = (message: string, context?: unknown) => {
     show({});
+    const source = tokenSourceErrorOf(context);
+    if (source && reportedSources.has(source)) {
+      return;
+    }
     safely(() => callbacks.onError?.(message, context));
   };
   const setSessionError = (message: string, context?: unknown) => {
@@ -107,7 +115,11 @@ export function createConversationController(): ConversationController {
     if (change.messages) {
       messages = keptIdentity(snapshot.messages, change.messages);
     }
-    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure });
+    let tokenSourceFailure: string | undefined;
+    if (operationFailure !== undefined && operationFailure === sourceFailure) {
+      tokenSourceFailure = operationFailure;
+    }
+    const status = statusOf({ client: client?.getStatus(), session: session !== undefined, loading: loading || resuming !== undefined, failure: sessionFailure ?? operationFailure, tokenSourceFailure });
     const next = { ...snapshot, ...change, messages, status: status.status, message: status.message, retryAt: status.retryAt, limitScope: status.limitScope };
     const changed = Object.keys(next).some((key) => next[key as keyof ConversationSnapshot] !== snapshot[key as keyof ConversationSnapshot]);
     if (!changed) {
@@ -474,6 +486,25 @@ export function createConversationController(): ConversationController {
         }
         next.close();
       };
+    },
+    tokenSourceFailed: (error) => {
+      reportedSources.add(error);
+      operations += 1;
+      operationFailure = error.kind;
+      sourceFailure = error.kind;
+      controls.endSession();
+      dictation.cancel();
+      safely(() => callbacks.onError?.(error.kind, error));
+    },
+    tokenSourceSucceeded: () => {
+      if (sourceFailure === undefined) {
+        return;
+      }
+      if (operationFailure === sourceFailure) {
+        operationFailure = undefined;
+      }
+      sourceFailure = undefined;
+      show({});
     },
     controls,
     tools,

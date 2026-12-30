@@ -57,8 +57,10 @@ function publicRecord(record: ConversationRecord, runningMessageID: string | nul
  * shared side of its running lock, so neither an acceptance nor a
  * settlement lands between the snapshot and the note. A Conversation absent
  * from the database while the Turn that creates it runs reads as empty,
- * named by that Turn and dated by its acceptance. Reading a Turn whose
- * browser left renews its lease, as the read is that browser recovering it.
+ * named by that Turn and dated by its acceptance. Until a running message
+ * Turn has sent turn.started, its message is left out, since a billing
+ * limit may still take it back. Reading a Turn whose browser left renews
+ * its lease, as the read is that browser recovering it.
  */
 /*
  * Deletes one of the End User's Conversations once a Turn being admitted on
@@ -82,6 +84,9 @@ async function readWithRunning(pool: pg.Pool, runningTurns: RunningTurns, scope:
     const runningMessageID = note?.messageID ?? null;
     if (note?.leaseUntil !== undefined) {
       note.leaseUntil = performance.now() + disconnectGraceMs;
+    }
+    if (record && note && !note.opened) {
+      return publicRecord({ ...record, entries: record.entries.filter((entry) => entry.content.kind !== "endUserMessage" || entry.turnID !== note.admittedTurnID) }, runningMessageID);
     }
     if (record) {
       return publicRecord(record, runningMessageID);

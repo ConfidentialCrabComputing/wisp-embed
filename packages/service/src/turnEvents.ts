@@ -23,7 +23,8 @@ const encoder = new TextEncoder();
  * events of a whole 1 MB answer, which all leave at once when it ends. The
  * Turn itself carries on, so its outcome is stored whatever happens to the
  * connection; onBrowserLeft runs once when the browser closes the stream,
- * not when it is detached for piling up.
+ * not when it is detached for piling up. A comment line goes out first, so
+ * the headers leave before the first event.
  */
 export function sseResponse(produce: (send: Send) => Promise<void>, onBrowserLeft: () => void = () => undefined): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({}, new ByteLengthQueuingStrategy({ highWaterMark: maxQueuedBytes }));
@@ -53,6 +54,7 @@ export function sseResponse(produce: (send: Send) => Promise<void>, onBrowserLef
       detach();
     }
   };
+  void writer.write(encoder.encode(":\n\n")).catch(browserLeft);
   void produce(send)
     .catch(() => undefined)
     .finally(() => {

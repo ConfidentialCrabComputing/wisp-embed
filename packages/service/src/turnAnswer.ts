@@ -5,13 +5,14 @@ import type { ModelRequest } from "./modelRequest.js";
 import type { ModelCall } from "./modelStream.js";
 import type { AssembledRequest } from "./requestAssembly.js";
 import { failureDetail, TurnFailure } from "./turnFailure.js";
+import type { BillingRefusal } from "./billingRefusal.js";
 import type { Send, UnsequencedEvent } from "./turnEvents.js";
 import type { Settlement } from "./turnStore.js";
 import type { UsageRecord } from "./usageLedger.js";
 import { createMeter, meteredUsage } from "./usageMeter.js";
 import type { UsageMeter } from "./usageMeter.js";
 
-export type ModelResult = { content: EntryContent };
+export type ModelResult = { content: EntryContent; billingRefusal?: BillingRefusal };
 
 type FailedContent = Extract<EntryContent, { kind: "turnFailed" }>;
 
@@ -62,8 +63,10 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
     return { content: { kind: "assistantMessage", text } };
   } catch (error) {
     const failed: FailedContent = { kind: "turnFailed", reason: "modelFailed" };
+    let billingRefusal: BillingRefusal | undefined;
     if (error instanceof TurnFailure) {
       failed.reason = error.reason;
+      billingRefusal = error.billingRefusal;
       const detail = failureDetail(error);
       if (detail) {
         failed.detail = detail;
@@ -71,8 +74,9 @@ async function runModel(call: ModelCall, request: ModelRequest, send: Send, sign
     }
     if (text !== "") {
       failed.partialText = text;
+      return { content: failed };
     }
-    return { content: failed };
+    return { content: failed, billingRefusal };
   } finally {
     await stream.return([]);
   }

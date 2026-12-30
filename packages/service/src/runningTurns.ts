@@ -11,12 +11,19 @@ export interface RunningNote {
   reservedAt: number;
   order: number;
   endUser: string;
+  documentIDs: string[];
+  opened: boolean;
   assistant: string;
   admittedTurnID: string | undefined;
   cancel: AbortController;
   decided: Promise<TurnDecision>;
   decide: (decision: TurnDecision) => void;
   leaseUntil?: number;
+}
+
+export interface RunningDocument {
+  conversationID: string;
+  documentID: string;
 }
 
 export interface LiveTurns {
@@ -35,19 +42,23 @@ export interface RunningTurns {
   shared: <T>(key: string, work: () => Promise<T>) => Promise<T>;
   exclusive: <T>(key: string, work: () => Promise<T>) => Promise<T>;
   note: (key: string) => RunningNote | undefined;
-  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean }) => RunningNote;
+  reserve: (key: string, scope: ConversationScope, turn: { messageID: string; creates: boolean; documentIDs: string[] }) => RunningNote;
   drop: (key: string, noteID: string) => void;
   runningBefore: (note: RunningNote) => LiveTurns;
   runningOn: (organizationID: string, assistantID: string) => number;
+  documentsRunning: (scope: ConversationScope) => RunningDocument[];
   forbid: (key: string, messageID: string) => void;
   forbidden: (key: string, messageID: string) => boolean;
+  undone: (key: string, messageID: string) => void;
+  wasUndone: (key: string, messageID: string) => boolean;
+  forgetUndone: (key: string, messageID: string) => void;
 }
 
-const forbiddenMs = 15 * 60 * 1000;
+const heldMs = 15 * 60 * 1000;
 
-const maxForbiddenPerEndUser = 100;
+const maxHeldPerEndUser = 100;
 
-interface Forbidden {
+interface Held {
   until: number;
   messageIDs: Map<string, number>;
 }
@@ -81,13 +92,19 @@ function endUserKey(scope: ConversationScope): string {
  * entry are forgotten once nothing holds, waits on or runs under it. A note
  * that is dropped undecided is decided failed. A message id cancelled before
  * its Turn arrived stays forbidden on its key for 15 minutes, the life of a
- * Session Token, in this process only. Each End User keeps at most 100 such
- * ids, the oldest going first, so one End User cannot push out another's.
+ * Session Token, in this process only; a message id whose Turn was taken
+ * back after a billing refusal stays known as undone for as long, so a
+ * later Stop finds it ended, until a later Turn with that id is stored.
+ * Each End User keeps at most 100 ids of each kind, the oldest going first,
+ * so one End User cannot push out another's. The documents an admitted
+ * running message carries count against the End User's unsent documents
+ * until that Turn ends, as billing may still give them back.
  */
 export function createRunningTurns(): RunningTurns {
   const notes = new Map<string, RunningNote>();
   const locks = new Map<string, KeyLock>();
-  const forbiddenByEndUser = new Map<string, Forbidden>();
+  const forbiddenByEndUser = new Map<string, Held>();
+  const undoneByEndUser = new Map<string, Held>();
   let reserved = 0;
   const lockOf = (key: string): KeyLock => {
     let lock = locks.get(key);
@@ -148,6 +165,30 @@ export function createRunningTurns(): RunningTurns {
       handOver(key, lock);
     }
   };
+  const hold = (byEndUser: Map<string, Held>, key: string, messageID: string) => {
+    const now = performance.now();
+    for (const [endUser, held] of byEndUser) {
+      if (held.until > now) {
+        break;
+      }
+      byEndUser.delete(endUser);
+    }
+    const endUser = endUserOfKey(key);
+    const held = byEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
+    byEndUser.delete(endUser);
+    held.until = now + heldMs;
+    byEndUser.set(endUser, held);
+    const entry = `${key}/${messageID}`;
+    held.messageIDs.delete(entry);
+    for (const [oldest, until] of held.messageIDs) {
+      if (until > now && held.messageIDs.size < maxHeldPerEndUser) {
+        break;
+      }
+      held.messageIDs.delete(oldest);
+    }
+    held.messageIDs.set(entry, held.until);
+  };
+  const isHeld = (byEndUser: Map<string, Held>, key: string, messageID: string) => (byEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now();
   return {
     shared,
     exclusive,
@@ -158,7 +199,7 @@ export function createRunningTurns(): RunningTurns {
       const decided = new Promise<TurnDecision>((resolve) => {
         decide = resolve;
       });
-      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide };
+      const note = { noteID: randomUUID(), messageID: turn.messageID, creates: turn.creates, acceptedAt: new Date(), reservedAt: performance.now(), order: reserved, endUser: endUserKey(scope), documentIDs: turn.documentIDs, assistant: assistantKey(scope.organizationID, scope.assistantID), admittedTurnID: undefined, cancel: new AbortController(), decided, decide, opened: false };
       notes.set(key, note);
       return note;
     },
@@ -169,34 +210,21 @@ export function createRunningTurns(): RunningTurns {
         note.decide("failed");
       }
     },
-    forbid: (key, messageID) => {
-      const now = performance.now();
-      for (const [endUser, held] of forbiddenByEndUser) {
-        if (held.until > now) {
-          break;
-        }
-        forbiddenByEndUser.delete(endUser);
-      }
-      const endUser = endUserOfKey(key);
-      const held = forbiddenByEndUser.get(endUser) ?? { until: 0, messageIDs: new Map<string, number>() };
-      forbiddenByEndUser.delete(endUser);
-      held.until = now + forbiddenMs;
-      forbiddenByEndUser.set(endUser, held);
-      const entry = `${key}/${messageID}`;
-      held.messageIDs.delete(entry);
-      for (const [oldest, until] of held.messageIDs) {
-        if (until > now && held.messageIDs.size < maxForbiddenPerEndUser) {
-          break;
-        }
-        held.messageIDs.delete(oldest);
-      }
-      held.messageIDs.set(entry, held.until);
+    forbid: (key, messageID) => hold(forbiddenByEndUser, key, messageID),
+    forbidden: (key, messageID) => isHeld(forbiddenByEndUser, key, messageID),
+    undone: (key, messageID) => hold(undoneByEndUser, key, messageID),
+    wasUndone: (key, messageID) => isHeld(undoneByEndUser, key, messageID),
+    forgetUndone: (key, messageID) => {
+      undoneByEndUser.get(endUserOfKey(key))?.messageIDs.delete(`${key}/${messageID}`);
     },
-    forbidden: (key, messageID) => (forbiddenByEndUser.get(endUserOfKey(key))?.messageIDs.get(`${key}/${messageID}`) ?? 0) > performance.now(),
     runningBefore: (note) => {
       const others = [...notes.values()].filter((other) => other.assistant === note.assistant && other !== note);
       const assistantTurnIDs = others.map((other) => other.admittedTurnID).filter((turnID) => turnID !== undefined);
       return { endUser: others.filter((other) => other.endUser === note.endUser && other.order < note.order).length, assistantTurnIDs };
+    },
+    documentsRunning: (scope) => {
+      const endUser = endUserKey(scope);
+      return [...notes].filter(([, note]) => note.endUser === endUser && note.admittedTurnID !== undefined).flatMap(([key, note]) => note.documentIDs.map((documentID) => ({ conversationID: key.slice(key.lastIndexOf("/") + 1), documentID })));
     },
     runningOn: (organizationID, assistantID) => {
       const assistant = assistantKey(organizationID, assistantID);

@@ -59,17 +59,12 @@ async function withKnowledgeStalled<T>(assistantID: string, run: () => Promise<T
 }
 
 async function sendAndStop(conversation: Conversation, assistantID: string, ready: () => Promise<boolean>): Promise<{ outcome: unknown; held: number }> {
-  let started = false;
-  const sent = conversation.sendMessage("Hi", {
-    onEvent: (event) => {
-      started = started || event.kind === "turn.started";
-    },
-  });
+  const sent = conversation.sendMessage("Hi");
   let settled = false;
   void sent.finally(() => {
     settled = true;
   });
-  await waitFor(async () => settled || (started && (await ready())));
+  await waitFor(async () => settled || ((await heldTokens(assistantID)) > 0 && (await ready())));
   if (settled) {
     return { outcome: await sent, held: 0 };
   }

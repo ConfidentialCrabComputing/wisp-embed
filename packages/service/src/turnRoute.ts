@@ -39,6 +39,7 @@ import { disconnectGraceMs, runningKey } from "./runningTurns.js";
 import type { RunningNote, RunningTurns, TurnDecision } from "./runningTurns.js";
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
 import { turnTimings } from "./turnTimings.js";
+import { undoTurn } from "./turnUndo.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
 import type { Acceptance, ConversationSnapshot, LinkRefusal, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
 import type { EntryContent } from "./entryCodec.js";
@@ -190,6 +191,13 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
 
 const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"], attachmentExceedsAssistantBudget: [409, "attachmentExceedsAssistantBudget"], organizationNotLinked: [403, "organizationNotLinked"], organizationUnavailable: [503, "organizationUnavailable"] } as const;
 
+function storedOpening(input: TurnInput, acceptance: Acceptance): boolean {
+  if (acceptance.state === "accepted") {
+    return true;
+  }
+  return input.kind === "results" && acceptance.state !== "notFound" && acceptance.state !== "toolResultsRequired" && acceptance.state !== "toolResultsMismatch";
+}
+
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
 /*
@@ -202,7 +210,9 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * reader cannot close its round while it waits on that check, and carries
  * a refusal into its acceptance. Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
- * failure of the acceptance drops that note, and only that one.
+ * failure of the acceptance drops that note, and only that one. A Turn that
+ * stores its opening, or whose acceptance failed and may have stored it,
+ * ends what a Stop knew of an earlier undone Turn with the same message id.
  */
 async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, linkRefusalNow: () => Promise<LinkRefusal | undefined>, settings: (note: RunningNote, linkRefusal: LinkRefusal | undefined) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
@@ -225,15 +235,23 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
     if (input.kind === "results") {
       linkRefusal = await linkRefusalNow();
     }
-    const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates });
+    let documentIDs: string[] = [];
+    if (input.kind === "message") {
+      documentIDs = input.documentIDs;
+    }
+    const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates, documentIDs });
     try {
       const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note, linkRefusal));
+      if (storedOpening(input, acceptance)) {
+        runningTurns.forgetUndone(key, input.messageID);
+      }
       if (acceptance.state === "accepted") {
         return { ...acceptance, note };
       }
       runningTurns.drop(key, note.noteID);
       return acceptance;
     } catch (error) {
+      runningTurns.forgetUndone(key, input.messageID);
       runningTurns.drop(key, note.noteID);
       throw error;
     }
@@ -357,6 +375,16 @@ export function registerTurnRoute(
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
     const cancelled = note.cancel.signal;
     const produce = async (send: Send): Promise<void> => {
+      const start = () => {
+        if (!note.opened) {
+          note.opened = true;
+          send({ kind: "turn.started", turnID: accepted.turnID });
+        }
+      };
+      const sendStarted: Send = (event) => {
+        start();
+        send(event);
+      };
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
       const turnDeadline = new AbortController();
@@ -366,7 +394,6 @@ export function registerTurnRoute(
       const since = sinceLastMessage(entries);
       const modelRequest = { tools: document.clientTools, toolsDisabled: since.toolRounds >= maxToolRounds, maxOutputTokens: budget.outputTokens, callsPerRound: callsPerRound(context.req.header(maxCallsPerRoundHeader)) };
       const firstExchange = !entries.some((entry) => entry.content.kind === "assistantMessage");
-      send({ kind: "turn.started", turnID: accepted.turnID });
       let passages: KnowledgePassage[] | undefined = [];
       if (accepted.prepared.assembled) {
         passages = await retrievedPassages(dependencies.knowledgeRetriever, admission, entries, deadline, cancelled);
@@ -376,8 +403,8 @@ export function registerTurnRoute(
         answer = deadlinePassed;
       } else if (passages) {
         const assembleFrom = assembleWith(accepted, passages);
-        const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline) };
-        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, send, signal);
+        const turnCall = { ...call, proxy: withDeadline(call.proxy, deadline), onOpened: start };
+        answer = await answerWithinContext(turnCall, assembleFrom(accepted.historyStart, passages.length, 1), assembleFrom, modelRequest, sendStarted, signal);
       }
       clearTimeout(deadlineTimer);
       const { historyStart } = answer;
@@ -385,6 +412,40 @@ export function registerTurnRoute(
       const stoppedByCancel = cancelled.aborted && result.content.kind === "turnFailed" && failedByAbort(result.content);
       const charged = turnUsage(answer, stoppedByCancel, accepted.prepared.assembled, document.access === "noBackend");
       const usage = charged.map((metered) => ({ turnID: accepted.turnID, kind: "turn" as const, modelID: model.modelID, ...metered }));
+      const settlementLost = async () => {
+        const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, accepted.turnID, usage), usageAttempts, usageRetryMs);
+        let outcome: Outcome = "usageLost";
+        if (recorded) {
+          outcome = "settlementFailed";
+        }
+        dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
+      };
+      const { billingRefusal } = answer.result;
+      if (billingRefusal) {
+        const undone = await runningTurns.exclusive(key, async () => {
+          const deletions: string[] = [];
+          const undo = () => undoTurn(pool, scope, conversation, accepted.opening, billingRefusal.resetsAt, deletions);
+          const reverted = await withRetries(undo, settleAttempts, settleRetryMs);
+          if (reverted) {
+            note.decide("finished");
+            runningTurns.undone(key, note.messageID);
+          }
+          runningTurns.drop(key, note.noteID);
+          return reverted;
+        });
+        if (!undone) {
+          await settlementLost();
+          return;
+        }
+        if (undone.kind === "deleted") {
+          start();
+          send({ kind: "turn.failed", failure: { reason: "conversationDeleted" } });
+          return;
+        }
+        send({ kind: "turn.limit", scope: "organizationMonth", retryAt: undone.retryAt });
+        return;
+      }
+      start();
       const exchange = { question: since.question, answer: "" };
       let titled = false;
       let titleHold: number | undefined;
@@ -406,12 +467,7 @@ export function registerTurnRoute(
         return stored;
       });
       if (!settlement) {
-        const recorded = await withRetries(() => recordInPlaceOfHold(pool, scope, accepted.turnID, usage), usageAttempts, usageRetryMs);
-        let outcome: Outcome = "usageLost";
-        if (recorded) {
-          outcome = "settlementFailed";
-        }
-        dependencies.log({ route: settlementRoute, status: 500, durationMs: Math.round(performance.now() - note.reservedAt), outcome });
+        await settlementLost();
         return;
       }
       for (const event of turnEnding(settlement, result, turnTimings(answer.answered, note.reservedAt))) {

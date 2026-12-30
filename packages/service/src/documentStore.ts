@@ -17,6 +17,7 @@ import { storedDocumentDescriptionSchema } from "./entryCodec.js";
 import type { ConversationScope } from "./entryCodec.js";
 import { conversationDocumentData } from "./recordData.js";
 import { openJSON, sealJSON, StoredDataIntegrityError } from "./sealedBox.js";
+import type { RunningDocument } from "./runningTurns.js";
 
 export interface DocumentContext extends ConversationScope {
   conversationID: string;
@@ -117,6 +118,10 @@ export type Reservation =
         "documentProcessing" | "tooManyUnsentDocuments" | "conversationNotFound";
     };
 
+export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
+}
+
 /*
  * Reserves a document ID in the End User's Conversation, creating the
  * Conversation without a message when it does not exist, under its row lock
@@ -124,14 +129,13 @@ export type Reservation =
  * waits for its lock is created again. A known ID answers what it holds, or that it is
  * still being read. An End User has at most 20 unsent documents for this
  * Assistant, counted with the reservation, so neither parallel uploads nor
- * many Conversations get past the limit. An ID that another Browser Key of
- * the same End User holds answers conversationNotFound.
+ * many Conversations get past the limit. The documents of the End User's
+ * admitted running messages, which runningDocuments names under the lock,
+ * count as unsent once, since billing may still give them back; a message
+ * that sends documents and its undo take the same lock. An ID that another
+ * Browser Key of the same End User holds answers conversationNotFound.
  */
-export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
-  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`conversation_documents:${endUserKey(scope)}`]);
-}
-
-export async function reserveDocument(pool: pg.Pool, context: DocumentContext): Promise<Reservation> {
+export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocuments: () => RunningDocument[]): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
     await lockEndUserDocuments(client, context);
     const existing = await client.query<{ content: Buffer | null }>(
@@ -145,9 +149,10 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext): 
     if (found) {
       return { kind: "documentProcessing" };
     }
+    const running = runningDocuments();
     const counted = await client.query<{ unsent: number }>(
-      `SELECT count(*) FILTER (WHERE d.state <> 'sent')::int AS unsent ${endUserDocuments}`,
-      endUserParameters(context),
+      `SELECT count(*) FILTER (WHERE d.state <> 'sent' OR (c.conversation_id, d.document_id) IN (SELECT * FROM unnest($4::uuid[], $5::uuid[])))::int AS unsent ${endUserDocuments}`,
+      [...endUserParameters(context), running.map((document) => document.conversationID), running.map((document) => document.documentID)],
     );
     if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };

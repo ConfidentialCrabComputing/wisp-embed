@@ -4,7 +4,7 @@ import type pg from "pg";
 import { attachmentsFit, chargeAttachments } from "./attachmentUsage.js";
 import type { AttachmentCharge, ChargeOutcome } from "./attachmentUsage.js";
 import { appendImages, imagesOf } from "./conversationImages.js";
-import { documentsOf, markSent, readyDocuments } from "./documentStore.js";
+import { documentsOf, lockEndUserDocuments, markSent, readyDocuments } from "./documentStore.js";
 import type { StoredDocumentRecord } from "./documentStore.js";
 import { appendContextualUpdates, appendEntry, entriesOf, insertConversation, latestContextualUpdates, lockConversation, setHistoryStart, stampAccepted, stampLastMessage } from "./conversations.js";
 import type { EntryTurn, LockedConversation, StoredContextualUpdate, StoredConversation, StoredEntry } from "./conversations.js";
@@ -20,6 +20,7 @@ import type { LiveTurns } from "./runningTurns.js";
 import { titleHoldSeconds } from "./titles.js";
 import { exceedsAssistantBudget, limitNow, reachedLimit } from "./turnLimits.js";
 import type { AdmissionRefusal, LimitHit, TurnLimits } from "./turnLimits.js";
+import type { Opening } from "./turnUndo.js";
 import { placeHold, recordUsage, releaseHold } from "./usageLedger.js";
 import type { UsageRecord, UsageScope } from "./usageLedger.js";
 
@@ -53,7 +54,7 @@ export interface TurnSettings {
   linkRefusal: LinkRefusal | undefined;
 }
 
-export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "attachmentBudgetExhausted"; retryAt: string } | { state: "notFound" | "busy" | "documentNotFound" | "attachmentExceedsAssistantBudget" | typeof exceedsAssistantBudget | Refusal | LinkRefusal };
+export type Acceptance = ({ state: "accepted"; prepared: PreparedRequest; conversationKey: string; opening: Opening } & ConversationSnapshot) | ({ state: "limit" } & LimitHit) | { state: "cancelled"; turnID: string } | { state: "attachmentBudgetExhausted"; retryAt: string } | { state: "notFound" | "busy" | "documentNotFound" | "attachmentExceedsAssistantBudget" | typeof exceedsAssistantBudget | Refusal | LinkRefusal };
 
 export type Settlement = "stored" | "deleted";
 export const settleAttempts = 3;
@@ -168,6 +169,9 @@ export async function acceptTurn(pool: Pick<pg.Pool, "connect">, scope: UsageSco
 }
 
 async function openTurn(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings): Promise<Acceptance> {
+  if (input.kind === "message" && input.documentIDs.length > 0) {
+    await lockEndUserDocuments(client, scope);
+  }
   const locked = await lockOrInsert(client, scope, conversationID, input);
   if (!locked) {
     return { state: "notFound" };
@@ -179,7 +183,7 @@ async function openTurn(client: Queryable, scope: UsageScope, conversationID: st
   return acceptance;
 }
 
-async function openLocked(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation): Promise<Acceptance> {
+async function openLocked(client: Queryable, scope: UsageScope, conversationID: string, input: TurnInput, settings: TurnSettings, locked: LockedConversation & { inserted: boolean }): Promise<Acceptance> {
   const titleContext = { ...scope, conversationID };
   let title = locked.title;
   if (openTitle(titleContext, locked.title).state === "untitled" && input.kind === "message") {
@@ -203,7 +207,7 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
   if (input.kind === "message") {
     await markSent(client, locked.conversationKey, opened.sequence, input.documentIDs);
   }
-  await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
+  const firstUpdate = await appendContextualUpdates(client, scope, conversationID, input.contextualUpdates);
   if (input.kind === "results" && input.cancelled) {
     await appendEntry(client, scope, conversationID, { turnID, messageID: input.messageID }, { kind: "turnFailed", reason: "cancelled" });
     await stampLastMessage(client, scope, conversationID);
@@ -246,10 +250,19 @@ async function openLocked(client: Queryable, scope: UsageScope, conversationID: 
     return refusalOf(hit);
   }
   await chargeImages(client, scope, input, settings.limits.attachmentBytesPerDay, chargeAttachments);
-  await stampAccepted(client, scope, conversationID, title);
+  const stamped = await stampAccepted(client, scope, conversationID, title);
   await placeHold(client, scope, turnID, prepared.holdTokens, settings.holdSeconds);
   settings.admit(turnID);
-  return { state: "accepted", prepared, conversationKey: locked.conversationKey, ...snapshot };
+  const admitted: Opening = {
+    turnID,
+    kind: input.kind,
+    sequence: opened.sequence,
+    inserted: locked.inserted,
+    title: { before: locked.title, stamped: title },
+    lastMessageAt: { before: locked.lastMessageAt, stamped },
+    updates: { first: firstUpdate, count: input.contextualUpdates.length },
+  };
+  return { state: "accepted", prepared, conversationKey: locked.conversationKey, opening: admitted, ...snapshot };
 }
 
 /*

@@ -16,10 +16,10 @@ describe("the running Turns of an instance", () => {
     const running = createRunningTurns();
     const key = runningKey(scope("u"), "c");
     expect([key, runningKey(scope("v"), "c") === key]).toEqual([`o/a/${Buffer.from("u").toString("hex")}/${Buffer.from("u").toString("hex")}/c`, false]);
-    const note = running.reserve(key, scope("u"), { messageID: "m", creates: true });
+    const note = running.reserve(key, scope("u"), { messageID: "m", creates: true, documentIDs: [] });
     running.drop(key, "another note");
     expect(running.note(key)).toBe(note);
-    const replacement = running.reserve(key, scope("u"), { messageID: "m", creates: false });
+    const replacement = running.reserve(key, scope("u"), { messageID: "m", creates: false, documentIDs: [] });
     running.drop(key, note.noteID);
     expect(running.note(key)).toBe(replacement);
     running.drop(key, replacement.noteID);
@@ -28,12 +28,29 @@ describe("the running Turns of an instance", () => {
 
   it("counts only the same End User's Turns noted before this one", () => {
     const running = createRunningTurns();
-    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false });
-    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m2", creates: false });
-    const second = running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m3", creates: false });
+    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documentIDs: [] });
+    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m2", creates: false, documentIDs: [] });
+    const second = running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m3", creates: false, documentIDs: [] });
     expect([running.runningBefore(first).endUser, running.runningBefore(second).endUser]).toEqual([0, 1]);
     running.drop(runningKey(scope("u"), "c1"), first.noteID);
     expect(running.runningBefore(second).endUser).toBe(0);
+  });
+
+  it("names the documents of an End User's admitted running messages with their Conversation, until each is dropped", () => {
+    const running = createRunningTurns();
+    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documentIDs: ["d1", "d2"] });
+    first.admittedTurnID = "t1";
+    running.reserve(runningKey(scope("u"), "c2"), scope("u"), { messageID: "m2", creates: false, documentIDs: ["d3"] }).admittedTurnID = "t2";
+    running.reserve(runningKey(scope("u"), "c3"), scope("u"), { messageID: "m3", creates: false, documentIDs: ["d5"] });
+    running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m4", creates: false, documentIDs: ["d4"] }).admittedTurnID = "t4";
+    expect(running.documentsRunning(scope("u"))).toEqual([
+      { conversationID: "c1", documentID: "d1" },
+      { conversationID: "c1", documentID: "d2" },
+      { conversationID: "c2", documentID: "d3" },
+    ]);
+    expect(running.documentsRunning(scope("v"))).toEqual([{ conversationID: "c1", documentID: "d4" }]);
+    running.drop(runningKey(scope("u"), "c1"), first.noteID);
+    expect(running.documentsRunning(scope("u"))).toEqual([{ conversationID: "c2", documentID: "d3" }]);
   });
 
   it("keys the Turns of two Browser Keys of one End User apart, and counts them as that End User's", () => {
@@ -41,8 +58,8 @@ describe("the running Turns of an instance", () => {
     const laptop = scope("u", "laptop");
     const phone = scope("u", "phone");
     expect(runningKey(laptop, "c")).not.toBe(runningKey(phone, "c"));
-    const first = running.reserve(runningKey(laptop, "c1"), laptop, { messageID: "m1", creates: false });
-    const second = running.reserve(runningKey(phone, "c2"), phone, { messageID: "m2", creates: false });
+    const first = running.reserve(runningKey(laptop, "c1"), laptop, { messageID: "m1", creates: false, documentIDs: [] });
+    const second = running.reserve(runningKey(phone, "c2"), phone, { messageID: "m2", creates: false, documentIDs: [] });
     expect([running.runningBefore(first).endUser, running.runningBefore(second).endUser]).toEqual([0, 1]);
     running.forbid(runningKey(laptop, "c1"), "m9");
     expect([running.forbidden(runningKey(laptop, "c1"), "m9"), running.forbidden(runningKey(phone, "c1"), "m9")]).toEqual([true, false]);
@@ -50,10 +67,10 @@ describe("the running Turns of an instance", () => {
 
   it("counts on an Assistant only the Turns of every End User that were admitted, not the ones that wait for admission", () => {
     const running = createRunningTurns();
-    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false });
+    const first = running.reserve(runningKey(scope("u"), "c1"), scope("u"), { messageID: "m1", creates: false, documentIDs: [] });
     const other = { ...scope("v"), assistantID: "another" };
-    running.reserve(runningKey(other, "c1"), other, { messageID: "m2", creates: false }).admittedTurnID = "other-turn";
-    const second = running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false });
+    running.reserve(runningKey(other, "c1"), other, { messageID: "m2", creates: false, documentIDs: [] }).admittedTurnID = "other-turn";
+    const second = running.reserve(runningKey(scope("v"), "c1"), scope("v"), { messageID: "m3", creates: false, documentIDs: [] });
     expect([running.runningBefore(first), running.runningBefore(second), running.runningOn(scope("u").organizationID, scope("u").assistantID)]).toEqual([{ endUser: 0, assistantTurnIDs: [] }, { endUser: 0, assistantTurnIDs: [] }, 0]);
     first.admittedTurnID = "first-turn";
     second.admittedTurnID = "second-turn";
@@ -120,6 +137,16 @@ describe("the running Turns of an instance", () => {
     running.forbid(key, "m0");
     running.forbid(key, "last");
     expect([running.forbidden(key, "m0"), running.forbidden(key, "m1"), running.forbidden(key, "last")]).toEqual([true, false, true]);
+  });
+
+  it("keeps undone message ids apart from forbidden ones, so 100 undone ids push out no forbidden id", () => {
+    const running = createRunningTurns();
+    const key = runningKey(scope("u"), "c");
+    running.forbid(key, "stopped");
+    for (let index = 0; index < 101; index += 1) {
+      running.undone(key, `u${index}`);
+    }
+    expect([running.forbidden(key, "stopped"), running.wasUndone(key, "stopped"), running.wasUndone(key, "u0"), running.wasUndone(key, "u100"), running.forbidden(key, "u100")]).toEqual([true, false, false, true, false]);
   });
 
   it("keeps at most 100 forbidden message ids per End User across their Browser Keys", () => {

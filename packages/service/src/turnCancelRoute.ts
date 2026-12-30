@@ -16,12 +16,12 @@ const cancelRoute = "/v1/assistants/:assistantID/conversations/:conversationID/t
 const cancelBodyBytes = 1024;
 
 /*
- * Answers what became of the Turn a message id opened, from the stored
- * entries: cancelled or finished once its outcome is stored, not running
+ * Answers what became of the latest Turn a message id opened, from the
+ * stored entries: cancelled or finished once its outcome is stored, not running
  * while it has no opening or no outcome.
  */
 function storedState(entries: StoredEntry[], messageID: string): TurnCancelResponse["state"] {
-  const opening = entries.find((entry) => entry.messageID === messageID && (entry.content.kind === "endUserMessage" || entry.content.kind === "toolResults"));
+  const opening = entries.findLast((entry) => entry.messageID === messageID && (entry.content.kind === "endUserMessage" || entry.content.kind === "toolResults"));
   const outcome = entries.find((entry) => entry.turnID === opening?.turnID && entry.content.kind !== "endUserMessage" && entry.content.kind !== "toolResults");
   if (!outcome) {
     return "notRunning";
@@ -37,8 +37,9 @@ function storedState(entries: StoredEntry[], messageID: string): TurnCancelRespo
  * the Conversation's running lock. A running Turn with that message id is
  * aborted, and the answer waits for its settlement, which decides between
  * the cancellation and the outcome it already had. Otherwise the answer is
- * read from the stored entries, and a message id with no outcome is
- * forbidden, so the Turn it opens if it arrives later is refused cancelled.
+ * read from the stored entries: a message id whose Turn a billing refusal
+ * took back is finished, and another one with no outcome is forbidden, so
+ * the Turn it opens if it arrives later is refused cancelled.
  * A cancellation never touches a Turn with another message id.
  */
 export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, dependencies: { pool: pg.Pool; sessionTokenKey: Buffer; keyring: Keyring; runningTurns: RunningTurns }): void {
@@ -59,6 +60,9 @@ export function registerTurnCancelRoute(app: Hono<Environment>, http: Http, depe
       if (note?.messageID === request.messageID) {
         note.cancel.abort();
         return { decided: note.decided };
+      }
+      if (runningTurns.wasUndone(key, request.messageID)) {
+        return { state: "finished" };
       }
       const state = storedState(await entriesOf(pool, scope, conversationID), request.messageID);
       if (state === "notRunning") {

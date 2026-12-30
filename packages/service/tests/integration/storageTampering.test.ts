@@ -3,7 +3,6 @@ import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { reconcileWithdrawnModel } from "../../src/assistants.js";
-import { loadCatalogue } from "../../src/catalogue.js";
 import type { ServiceLogRecord } from "../../src/log.js";
 import { conversationScope, sealHistoryStart, sealTitle } from "../../src/entryCodec.js";
 import { createKeyring } from "../../src/rootKey.js";
@@ -14,7 +13,8 @@ import { startFakeProxy } from "../helpers/fakeProxy.js";
 import type { FakeProxy } from "../helpers/fakeProxy.js";
 import { withMessageID } from "../helpers/messageIDs.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
-import { fixtureCataloguePath, modelRequests, rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
+import { fixtureCatalogue } from "../helpers/catalogueFixture.js";
+import { modelRequests, rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
 
 const fresh = isolatedDatabase("wisp_embed_tampering");
 const refused = [500, { error: "storedDataIntegrity" }];
@@ -259,7 +259,7 @@ describe("a row moved or altered in PostgreSQL", () => {
     expect(reply(await call(service.url, "GET", `/v1/assistants/${a2}`, { key: first.key }))).toEqual(refused);
     expect(reply(await call(service.url, "POST", `/v1/assistants/${a2}/session-tokens`, { key: first.key, body: { endUserID: "owner" } }))).toEqual(refused);
     expect(await send({ ...endUser(first, a2, "owner"), token: async () => minted }, "POST", `/${randomUUID()}/turns`, { message: { text: "Hi" }, createsConversation: true })).toEqual(refused);
-    await expect(reconcileWithdrawnModel(database, createKeyring(rootKey), loadCatalogue(fixtureCataloguePath), a2)).rejects.toThrow(StoredDataIntegrityError);
+    await expect(reconcileWithdrawnModel(database, createKeyring(rootKey), fixtureCatalogue(), a2)).rejects.toThrow(StoredDataIntegrityError);
     await copyDocument(a1, second.assistantIDs[0] ?? "");
     expect(reply(await call(service.url, "GET", "/v1/assistants", { key: second.key }))).toEqual(refused);
 

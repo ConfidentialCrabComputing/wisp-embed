@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { accessIssues, documentSchemaFor, storedDocumentSchema } from "../src/assistantDocument.js";
 import { unsupportedSchemaFeatures } from "../src/jsonSchema.js";
-import { loadCatalogue } from "../src/catalogue.js";
 import { publicDocument, testDocument } from "./helpers/api.js";
-import { fixtureCataloguePath } from "./helpers/stack.js";
+import { fixtureCatalogue } from "./helpers/catalogueFixture.js";
 
-const catalogue = loadCatalogue(fixtureCataloguePath);
+const catalogue = fixtureCatalogue();
 const schema = documentSchemaFor(catalogue, "create");
 const replaceSchema = documentSchemaFor(catalogue, "replace");
 
@@ -23,9 +22,9 @@ function withPrompt(template: string, variables: string[]): Record<string, unkno
 
 describe("the access mode", () => {
   it("reads a stored document without one as endUser, and leaves it out of a new document for the route to fill", () => {
-    const stored = { ...testDocument(), model: catalogue.defaultModel.modelID };
+    const stored = { ...testDocument(), model: catalogue.defaultModelID };
     expect(storedDocumentSchema.parse(stored).access).toBe("endUser");
-    expect(storedDocumentSchema.parse({ ...publicDocument(), model: catalogue.defaultModel.modelID })).toMatchObject({ access: "noBackend", publicAccess: true });
+    expect(storedDocumentSchema.parse({ ...publicDocument(), model: catalogue.defaultModelID })).toMatchObject({ access: "noBackend", publicAccess: true });
     expect("access" in schema.parse(testDocument())).toBe(false);
   });
 
@@ -101,7 +100,7 @@ describe("the Assistant document", () => {
   it("keeps realtime dictation off by default and accepts it only with dictation on, in a new document and in a stored one", () => {
     expect(issuesOf(testDocument({ dictation: true, realtimeDictation: true }))).toEqual([]);
     expect(issuesOf(testDocument({ dictation: false, realtimeDictation: true }))).toEqual(["realtimeDictation: Realtime dictation needs dictation on"]);
-    const stored = { ...testDocument({ dictation: true }), model: catalogue.defaultModel.modelID, retentionMinutes: 60 };
+    const stored = { ...testDocument({ dictation: true }), model: "fake-model", retentionMinutes: 60 };
     expect(storedDocumentSchema.parse(stored).realtimeDictation).toBe(false);
     expect(storedDocumentSchema.safeParse({ ...stored, dictation: false, realtimeDictation: true }).success).toBe(false);
   });

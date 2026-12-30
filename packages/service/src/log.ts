@@ -85,6 +85,8 @@ export type Outcome =
   | "stalled"
   | "contextTooLong"
   | "proxyUnattested"
+  | "catalogueRead"
+  | "catalogueInvalid"
   | "unsupportedFormat"
   | "fileTooLarge"
   | "knowledgeBaseFull"

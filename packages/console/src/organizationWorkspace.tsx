@@ -55,6 +55,7 @@ export function OrganizationWorkspace({
   const [saveBlocked, setSaveBlocked] = useState(false);
   const current = useRef<ManagementAPI>(undefined);
   const reloads = useRef(0);
+  const modelLoads = useRef(0);
   const latest = useRef({ route, selection });
   latest.current = { route, selection };
 
@@ -80,7 +81,10 @@ export function OrganizationWorkspace({
     }
   }, [shownID, assistants, saving]);
 
-  useOnRefresh(() => void reload(api, false));
+  useOnRefresh(() => {
+    void reload(api, false);
+    void loadModels(api, false);
+  });
 
   useReportUnsavedEdits(!isUnchanged(selection));
 
@@ -106,16 +110,25 @@ export function OrganizationWorkspace({
     setNotice("The service did not confirm the result. Try again.");
   }
 
-  async function loadModels(target: ManagementAPI): Promise<Model[]> {
+  async function loadModels(
+    target: ManagementAPI,
+    reportFailure = true,
+  ): Promise<Model[]> {
+    modelLoads.current += 1;
+    const request = modelLoads.current;
     const catalogue = await target.listModels();
     if (current.current !== target) {
       return [];
     }
     if (catalogue.kind === "ok") {
-      setModels(catalogue.value);
+      if (modelLoads.current === request) {
+        setModels(catalogue.value);
+      }
       return catalogue.value;
     }
-    report(catalogue);
+    if (reportFailure) {
+      report(catalogue);
+    }
     return [];
   }
 

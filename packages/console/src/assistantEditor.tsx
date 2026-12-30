@@ -22,7 +22,7 @@ import type {
 } from "./assistantForm.js";
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
-import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
+import { modelLabel, modelOptionLabel } from "./modelLabels.js";
 import { CancelOnDisconnectField } from "./cancelOnDisconnectField.js";
 import { RealtimeDictationField } from "./realtimeDictationField.js";
 import { ToolEditor } from "./toolEditor.js";
@@ -192,9 +192,17 @@ export function AssistantEditor({
           >
             {models.map((model) => (
               <option key={model.modelID} value={model.modelID}>
-                {model.label} — {priceLabel(model)} — {regionLabel(model)}
+                {modelOptionLabel(model)}
               </option>
             ))}
+            {draft.model !== "" && models.length === 0 && (
+              <option value={draft.model}>{draft.model}</option>
+            )}
+            {draft.model !== "" && models.length > 0 && !models.some((model) => model.modelID === draft.model) && (
+              <option value={draft.model}>
+                {draft.model} (not in the catalogue)
+              </option>
+            )}
           </select>
         </Field>
         <Field label="Prompt template" error={errors.template}>

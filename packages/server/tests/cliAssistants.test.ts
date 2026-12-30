@@ -121,7 +121,17 @@ describe("embed-server Assistant commands", () => {
     expect([bad.code, bad.stderr.startsWith(`Error: ${file} is not valid JSON (SyntaxError: `)]).toEqual([1, true]);
     answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, limits: { tokensPerMonth: 1000000, attachmentBytesPerDay: 50000000 } } } };
     answers[`PUT ${path}/public-access`] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
-    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Budgets: none tokens a day, 1000000 tokens a month, none concurrent Turns\nAttachments: 50000000 bytes a day, none concurrent document reads\n");
+    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Budgets: no cap tokens a day, 1000000 tokens a month, no cap concurrent Turns\nAttachments: 50000000 bytes a day, no cap concurrent document reads\nDictation: off\n");
+  });
+
+  it("shows the dictation allowance before restore asks, when dictation is on", async () => {
+    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, dictation: true, limits: { dictationSecondsPerDay: 3600 } } } };
+    answers[`PUT ${path}/public-access`] = { status: 200, body: { ...stored, document: { ...stored.document, publicAccess: true } } };
+    expect((await run(["restore-assistant", assistantID])).stderr).toContain("concurrent document reads\nDictation: 3600 seconds a day, realtime off\n");
+    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, dictation: true, realtimeDictation: true, limits: {} } } };
+    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Dictation: no cap seconds a day, realtime on\n");
+    answers[path] = { status: 200, body: { ...stored, document: { ...stored.document, dictation: undefined } } };
+    expect((await run(["restore-assistant", assistantID])).stderr).toContain("Dictation: unknown, the service did not say\n");
   });
 
   it("says the service answered a body it cannot read, for the list and for an Assistant", async () => {

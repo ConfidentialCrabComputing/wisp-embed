@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { ClientTool } from "../src/assistantDocument.js";
-import { loadCatalogue } from "../src/catalogue.js";
+import { catalogueModelsFrom, createCatalogue, productionCataloguePolicy } from "../src/catalogue.js";
 import type { ModelMessage } from "../src/modelRequest.js";
 import { streamModel } from "../src/modelStream.js";
 import { servicePrompt } from "../src/servicePrompt.js";
@@ -235,11 +234,6 @@ async function main(): Promise<void> {
     writeFileSync(join(out, "summary.md"), `${summary(recorded, recordedBudgets)}\n`);
     return;
   }
-  const catalogue = loadCatalogue(fileURLToPath(new URL("../catalogue.json", import.meta.url)));
-  const model = catalogue.find(values.model);
-  if (!model) {
-    throw new Error(`${values.model} is not in the catalogue`);
-  }
   const budgets = positiveIntegers(values.budgets, "--budgets");
   const [reps = 1] = positiveIntegers(values.reps, "--reps");
   const proxy = {
@@ -249,6 +243,12 @@ async function main(): Promise<void> {
     authorization: `Bearer ${requireEnv("PROXY_SERVICE_CREDENTIAL")}`,
     cacheKeySecret: randomBytes(32),
   };
+  const listed = await fetch(`${proxy.proxyURL}/v1/models`, { headers: { "x-wisp-proxy-auth": proxy.authorization } });
+  const catalogue = createCatalogue(productionCataloguePolicy, catalogueModelsFrom(await listed.json(), productionCataloguePolicy));
+  const model = catalogue.find(values.model);
+  if (!model) {
+    throw new Error(`${values.model} is not in the catalogue`);
+  }
   const call = {
     proxy,
     model,

@@ -1,12 +1,10 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
 import type { Refusal } from "../helpers/fakeProxy.js";
 import { pdfOf } from "../helpers/documentFixtures.js";
-import { databaseURL, fixtureCatalogue, modelRequests, startStack } from "../helpers/stack.js";
+import { proxyModelsWith } from "../helpers/catalogueFixture.js";
+import { databaseURL, modelRequests, startStack } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { clientTools, requestBodies, textReply, toolCallReply, transcript } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
@@ -15,15 +13,10 @@ let stack: Stack;
 const database = new pg.Pool({ connectionString: databaseURL });
 const overflow: Refusal = { status: 400, body: `{"error":{"message":"This model's maximum context length is 16384 tokens. However, your prompt contains at least 16385 input tokens."}}` };
 
-function smallWindowCatalogue(): string {
-  const fixture = fixtureCatalogue();
-  const path = join(mkdtempSync(join(tmpdir(), "window-")), "catalogue.json");
-  writeFileSync(path, JSON.stringify({ ...fixture, models: fixture.models.map((model) => ({ ...model, contextTokens: 16_384 })) }));
-  return path;
-}
+const smallWindow = { proxyModels: proxyModelsWith((model) => ({ ...model, context_length: 16_384 })) };
 
 beforeEach(async () => {
-  stack = await startStack({ modelCataloguePath: smallWindowCatalogue() });
+  stack = await startStack({}, undefined, smallWindow);
   await call(stack.service.url, "PUT", `/v1/assistants/${stack.assistant.assistantID}`, { key: stack.key, body: testDocument({ clientTools }) });
 });
 
@@ -130,7 +123,7 @@ describe("a Conversation longer than the model's context", () => {
 
   it("retries within the Turn's own deadline, not a fresh one", async () => {
     await stack.close();
-    stack = await startStack({ modelCataloguePath: smallWindowCatalogue(), turnMaxMs: 1_500, stallTimeoutMs: 1_200 });
+    stack = await startStack({ turnMaxMs: 1_500, stallTimeoutMs: 1_200 }, undefined, smallWindow);
     stack.fake.set({ responder: () => textReply("ok") });
     await stack.conversation.sendMessage(question(0));
     await stack.conversation.sendMessage(question(1));

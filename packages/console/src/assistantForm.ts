@@ -52,7 +52,7 @@ export interface Model {
     usdPerMillionCachedInputTokens: number;
     usdPerMillionOutputTokens: number;
   };
-  regions: { providerID: string; region: string }[];
+  regions: { providerID: string; region: string | null }[];
   outputTokens?: number;
 }
 

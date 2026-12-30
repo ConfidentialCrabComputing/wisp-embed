@@ -112,7 +112,7 @@ The service adds its own rules to every Assistant, so you do not write them:
 
 ## Model
 
-Each Assistant uses one model of the catalogue. The Console's **Model** field lists them with their price and region; over the API, `GET /v1/models` does.
+Each Assistant uses one model of the catalogue. The Console's **Model** field lists them with their price; over the API, `GET /v1/models` does. The list is the one wisp-proxy serves, read again every 15 minutes.
 
 - A new Assistant without a model gets the default one.
 - To accept [images](images.md), choose a model that reads them (`images: true`).
@@ -147,4 +147,8 @@ To change a prompt: change the staging Assistant, try it, then make the same cha
 
 ## Delete an Assistant
 
-Over the API only: `DELETE /v1/assistants/{assistantID}`. It deletes the Assistant's Conversations and its Knowledge Base files too.
+**In the Console.** Open the Assistant, select **Delete Assistant** at the bottom of the form, then confirm.
+
+**Over the API:** `DELETE /v1/assistants/{assistantID}`.
+
+Both delete the Assistant's Conversations and its Knowledge Base files too. Session Tokens for the Assistant then get 404 `assistantNotFound`. You cannot undo it.

@@ -1,6 +1,6 @@
 import { browserKeyHeader, browserSessionTokenPath, generateBrowserKey, signProof } from "@usewisp/embed-protocol/browserKey";
 import type { ProofPurpose } from "@usewisp/embed-protocol/browserKey";
-import { fromB64u } from "@usewisp/embed-protocol/channelBytes";
+import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
 import { defaultKeyStore } from "./browserKeyStore.js";
 import type { BrowserKeyStore } from "./browserKeyStore.js";
 import type { ChannelRequest } from "./channel.js";
@@ -45,34 +45,45 @@ async function storedKey(store: BrowserKeyStore, slot: string): Promise<VisitKey
   }
 }
 
-function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: string): Promise<VisitKey> {
-  const slot = `${new URL(serviceURL).origin} ${assistantID.toLowerCase()}`;
+async function storedSlot(base: string, scope: string | undefined): Promise<string> {
+  if (scope === undefined) {
+    return base;
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scope));
+  return `${base} scope ${toB64u(new Uint8Array(digest))}`;
+}
+
+function visitKey(store: BrowserKeyStore, serviceURL: string, assistantID: string, scope: string | undefined): Promise<VisitKey> {
+  const base = `${new URL(serviceURL).origin} ${assistantID.toLowerCase()}`;
+  const visit = JSON.stringify([base, scope ?? null]);
   const keys = visitKeys.get(store) ?? new Map<string, Promise<VisitKey>>();
   visitKeys.set(store, keys);
-  const cached = keys.get(slot);
+  const cached = keys.get(visit);
   if (cached) {
     return cached;
   }
-  const made = storedKey(store, slot);
-  void made.catch(() => keys.delete(slot));
-  keys.set(slot, made);
+  const made = storedSlot(base, scope).then((slot) => storedKey(store, slot));
+  void made.catch(() => keys.delete(visit));
+  keys.set(visit, made);
   return made;
 }
 
 /*
  * The Browser Key of one client and how it proves itself. The key is kept in
- * the store, IndexedDB by default, for the page's origin, a service and an
- * Assistant, its private half never extractable, and every client of that
- * slot and store shares it. A proof is signed once per channel and purpose.
+ * the store, IndexedDB by default, for the page's origin, a service, an
+ * Assistant and a local scope, its private half never extractable, and every
+ * client of that slot and store shares it. No scope is the default slot; a
+ * scope is stored only as its SHA-256 digest and is never sent. A proof is
+ * signed once per channel and purpose.
  * onStorageUnavailable runs once, when the client first uses a key that its
  * store could not keep: that key serves this visit only. It runs apart from
  * the request, so an error it throws reaches the page, not the request.
  */
-export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore, onStorageUnavailable?: () => void): BrowserKeyAccess {
+export function createBrowserKeyAccess(serviceURL: string, assistantID: string, store?: BrowserKeyStore, onStorageUnavailable?: () => void, scope?: string): BrowserKeyAccess {
   const keyStore = store ?? defaultKeyStore();
   let reported = false;
   const usedKey = async (): Promise<CryptoKeyPair> => {
-    const key = await visitKey(keyStore, serviceURL, assistantID);
+    const key = await visitKey(keyStore, serviceURL, assistantID, scope);
     if (!key.stored && !reported && onStorageUnavailable) {
       reported = true;
       queueMicrotask(onStorageUnavailable);

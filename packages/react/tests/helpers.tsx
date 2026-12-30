@@ -31,6 +31,7 @@ export interface FakeService {
   capabilitiesFail?: boolean;
   messageBytes?: number;
   cancellation?: boolean;
+  documents?: boolean;
 }
 
 export const capabilities = (dictation: boolean) => ({ maxMessageBytes: 16_384, images: { readable: true, mediaTypes: ["image/png"], maxImageBytes: 1_000_000, maxImagesPerMessage: 2 }, dictation });
@@ -63,10 +64,16 @@ export function fakeService(): FakeService {
       if (service.realtime) {
         return Response.json({ ...capabilities(service.dictation), maxMessageBytes: service.messageBytes ?? 16_384, realtimeDictation: true, realtimeLanguages: ["fr"] });
       }
+      if (service.documents) {
+        return Response.json({ ...capabilities(service.dictation), documents: { mediaTypes: ["text/plain"], maxDocumentBytes: 1024, maxDocumentsPerMessage: 2 } });
+      }
       return Response.json({ ...capabilities(service.dictation), cancellation: service.cancellation });
     }
     if (service.realtime && request.path.includes("/realtime-dictations/")) {
       return service.realtime(request);
+    }
+    if (request.method === "POST" && request.path.endsWith("/browser-session-tokens")) {
+      return Response.json({ token: "wst_browser", expiresIn: 900 }, { status: 201 });
     }
     if (request.method === "POST" && request.path.endsWith("/turns")) {
       service.messageIDs.push((JSON.parse(request.body) as { messageID: string }).messageID);

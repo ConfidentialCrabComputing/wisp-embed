@@ -346,6 +346,30 @@ describe("the IndexedDB key store", () => {
     expect(await keyOf(await createIndexedDBKeyStore().read(slot))).toBe(await keyOf(pair));
   });
 
+  it("gives each local scope its own stored key back after a reload, A then B then A, and stores no scope in the clear", async () => {
+    const assistant = crypto.randomUUID();
+    const scopes = ["0xaaaa", "0xbbbb", "0xaaaa"];
+    const keys: (string | undefined)[] = [];
+    for (const scope of scopes) {
+      keys.push(await provenBy(createBrowserKeyAccess("http://127.0.0.1:8787", assistant, createIndexedDBKeyStore(), undefined, scope), assistant));
+    }
+    const slots = await new Promise<string[]>((resolve, reject) => {
+      const opening = indexedDB.open("wisp-embed");
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const reading = opening.result.transaction("browserKeys").objectStore("browserKeys").getAllKeys();
+        reading.onsuccess = () => {
+          opening.result.close();
+          resolve(reading.result.map(String).filter((slot) => slot.includes(assistant)));
+        };
+      };
+    });
+    expect(keys[2]).toBe(keys[0]);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(slots).toHaveLength(2);
+    expect(slots.join()).not.toMatch(/aaaa|bbbb/);
+  });
+
   it("flushes a kept key to disk before the keep ends", async () => {
     const transaction = vi.spyOn(IDBDatabase.prototype, "transaction");
     const pair = await generateBrowserKey();

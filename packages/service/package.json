@@ -31,7 +31,7 @@
     "@usewisp/attestation-schema": "^0.4.2",
     "@usewisp/embed-protocol": "workspace:*",
     "ajv": "^8.20.0",
-    "hono": "^4.13.19",
+    "hono": "^4.13.26",
     "htmlparser2": "^12.0.0",
     "jose": "^6.2.2",
     "mdast-util-from-markdown": "^2.1.0",

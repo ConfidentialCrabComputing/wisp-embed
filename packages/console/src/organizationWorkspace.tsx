@@ -393,6 +393,31 @@ export function OrganizationWorkspace({
     }
   }
 
+  async function deleteSelected(): Promise<void> {
+    const existing = selection?.assistant;
+    if (!existing) {
+      return;
+    }
+    const outcome = await api.deleteAssistant(existing.assistantID);
+    if (current.current !== api) {
+      return;
+    }
+    const gone =
+      outcome.kind === "ok" ||
+      (outcome.kind === "refused" && outcome.error === "assistantNotFound");
+    if (!gone) {
+      await reload(api, false);
+      throw new Error("The Assistant was not deleted");
+    }
+    setAssistants((listed) =>
+      listed.filter((entry) => entry.assistantID !== existing.assistantID),
+    );
+    setSelection(undefined);
+    setNotice(`Deleted ${existing.document.name}.`);
+    navigate({ view: "assistants" });
+    await reload(api, false);
+  }
+
   const assistantsVisible =
     route.view === "assistants" || route.view === "knowledgeBase";
   let editor = <NoAssistantSelected />;
@@ -410,6 +435,7 @@ export function OrganizationWorkspace({
           setSelection((latest) => latest && withDraft(latest, draft))
         }
         onSave={() => void save()}
+        onDelete={deleteSelected}
         publicAccess={
           opened?.document.access === "noBackend" && (
             <>

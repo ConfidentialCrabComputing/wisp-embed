@@ -25,6 +25,7 @@ Use the terms of [CONTEXT.md](CONTEXT.md) in code, tests, docs and commit messag
 - `packages/service`: the enclave service, backed by PostgreSQL.
 - `packages/console`: the web app of Members.
 - `packages/demo`: the demo.
+- `packages/dapp`: a static Web3 example with a public Assistant and a read-only Client Tool, no backend.
 - `packages/docs`: the docs site, built from `docs/organizations/*.md`.
 
 ## Set up

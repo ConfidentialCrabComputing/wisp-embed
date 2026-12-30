@@ -220,6 +220,73 @@ describe("Session Tokens in the SDK", () => {
     keeper.close();
   });
 
+  it("keep a token whose renewal is refused until ten seconds before its expiry, then give the cause", async () => {
+    const refused = new Error("publicAccessOff");
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockRejectedValue(refused);
+    const keeper = createTokenKeeper(getSessionToken, "whenUsed");
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 50 * 1000);
+    expect(await keeper.usable()).toEqual({ cause: refused });
+    expect([getSessionToken.mock.calls.length, keeper.generation()]).toEqual([3, 1]);
+    keeper.close();
+  });
+
+  it("wait 30 seconds before the next renewal of a kept token, and never past ten seconds before its expiry", async () => {
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockRejectedValue(new Error("publicAccessOff"));
+    const keeper = createTokenKeeper(getSessionToken, "whenUsed");
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect([await keeper.usable(), await keeper.usable()]).toEqual(["wst_1", "wst_1"]);
+    vi.setSystemTime(Date.now() + 29 * 1000);
+    expect([await keeper.usable(), getSessionToken.mock.calls.length]).toEqual(["wst_1", 2]);
+    vi.setSystemTime(Date.now() + 1000);
+    expect([await keeper.usable(), getSessionToken.mock.calls.length]).toEqual(["wst_1", 3]);
+    vi.setSystemTime(Date.now() + 19 * 1000);
+    expect([await keeper.usable(), getSessionToken.mock.calls.length]).toEqual(["wst_1", 3]);
+    vi.setSystemTime(Date.now() + 1000);
+    expect(await keeper.usable()).toMatchObject({ cause: expect.any(Error) });
+    expect(getSessionToken).toHaveBeenCalledTimes(4);
+    keeper.close();
+  });
+
+  it("keep it as well when the renewal returns a token that expires too soon and sooner, but only with the renewal whenUsed", async () => {
+    const tokens = () => vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockResolvedValue({ token: "wst_short", expiresIn: 30 });
+    const browser = createTokenKeeper(tokens(), "whenUsed");
+    const backend = createTokenKeeper(tokens());
+    expect([await browser.usable(), await backend.usable()]).toEqual(["wst_1", "wst_1"]);
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect(await browser.usable()).toBe("wst_1");
+    expect(await backend.usable()).toMatchObject({ cause: expect.any(Error) });
+    browser.close();
+    backend.close();
+  });
+
+  it("take a token too short to renew when it expires later than the kept one, and count its generation", async () => {
+    const getSessionToken = vi
+      .fn<() => Promise<SessionToken>>()
+      .mockResolvedValueOnce({ token: "wst_1", expiresIn: 900 })
+      .mockResolvedValueOnce({ token: "wst_sooner", expiresIn: 40 })
+      .mockResolvedValueOnce({ token: "wst_later", expiresIn: 100 });
+    const keeper = createTokenKeeper(getSessionToken, "whenUsed");
+    expect(await keeper.usable()).toBe("wst_1");
+    vi.setSystemTime(Date.now() + 14 * minute);
+    expect([await keeper.usable(), keeper.generation()]).toEqual(["wst_1", 1]);
+    vi.setSystemTime(Date.now() + 30 * 1000);
+    expect([await keeper.usable(), keeper.generation()]).toEqual(["wst_later", 2]);
+    keeper.close();
+  });
+
   it("ask for no token once closed, not even after a tokenExpired answer", async () => {
     const getSessionToken = vi.fn(async () => ({ token: "wst_1", expiresIn: 900 }));
     const keeper = createTokenKeeper(getSessionToken);

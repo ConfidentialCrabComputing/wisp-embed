@@ -135,6 +135,7 @@ const memberRoutes = [
   "GET /v1/assistants",
   "GET /v1/assistants/:assistantID",
   "PUT /v1/assistants/:assistantID",
+  "PUT /v1/assistants/:assistantID/public-access",
   "POST /v1/api-keys",
   "GET /v1/api-keys",
   "GET /v1/passkeys",

@@ -7,7 +7,7 @@ sidebar_label: "Client Tools"
 
 A Client Tool is a function of your page that the model may ask to run. This is how an Assistant does things: reads an order, fills a form, creates a task, draws on a chart.
 
-The model only asks. Your code runs the function in the End User's browser, in the End User's own session, and your API checks permissions as it always does. Wisp Embed runs no tool and reaches none of your systems. So you decide what is safe to offer, one function at a time.
+The model only asks. Your code runs the function in the End User's browser, in the End User's own session, and your API checks permissions as it always does. Wisp Embed runs no tool and reaches none of your systems. So you decide what is safe to offer, one function at a time. A page without a backend has no signed-in End User for your API to check: [On a page without a backend](#on-a-page-without-a-backend) says what applies then.
 
 ## 1. Define the tool on the Assistant
 
@@ -65,6 +65,16 @@ The service cannot check these, and each one matters. The reasons are in the [in
 - **Call your own API as the End User.** Your API checks permissions on every call. The tool list and the prompt are not permission checks.
 - **Return only what the model needs.** Whatever the model reads can appear in its answer.
 - **A read-only tool sends its arguments nowhere but your own API.** No third-party search, analytics or logging.
+
+## On a page without a backend
+
+On a public Assistant (`noBackend` mode), no backend signs the End User in. Your API cannot check the permissions of an End User it does not know, so the rule "Call your own API as the End User" has nothing to check. These apply instead:
+
+- **The service still checks the arguments.** Every call is checked against the tool's JSON Schema before your code runs. The service does not run your handler and checks no permission.
+- **Offer only what any visitor may do.** A handler runs with the rights of the page, which are the same for every visitor. Anyone can make the model call any declared tool with any arguments that fit its schema, from your page or from a script with a Browser Key of its own.
+- **Your API treats the call as anonymous.** A handler that calls an API of yours reaches it as any public request does. That API applies its own rules to an anonymous caller and returns only what any visitor may read.
+- **Prefer tools that read public data or change only the page**, such as filling a form or drawing a chart. In the [dapp example](static-sites.md#the-dapp-example), `getPortfolio` takes no arguments and reads only the public balance of the wallet connected in the page.
+- **The other rules stay.** Confirm every change on a card, return only what the model needs, and keep the arguments of a read-only tool away from third-party search, analytics and logging.
 
 ## How a call ends
 

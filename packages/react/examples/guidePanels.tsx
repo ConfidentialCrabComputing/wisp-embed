@@ -5,6 +5,7 @@ import { sessionTokenSchema } from "@usewisp/embed-protocol/sessionToken";
 import { maxMessageBytes } from "@usewisp/embed-protocol/turn";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
+import type { AssistantClient } from "@usewisp/embed-sdk/client";
 import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
@@ -233,6 +234,41 @@ export function useSideReading() {
       await side.delete().catch(() => undefined);
     }
   };
+}
+
+type Auth = { ready: false } | { ready: true; endUserID: string; fetchToken: () => Promise<SessionToken> };
+
+export function SignedInPanel({ auth, assistantID }: { auth: Auth; assistantID: string }) {
+  if (!auth.ready) {
+    return <p>Loading the assistant…</p>;
+  }
+  return (
+    <ConversationProvider key={auth.endUserID} serviceURL={serviceURL} assistantID={assistantID} getSessionToken={auth.fetchToken}>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+export function WalletPanel({ assistantID, wallet }: { assistantID: string; wallet: { chainID: number; address: string } | undefined }) {
+  const [lostScope, setLostScope] = useState<string>();
+  if (!wallet) {
+    return <p>Connect a wallet to see its Conversations.</p>;
+  }
+  const scope = `eip155:${wallet.chainID}:${wallet.address.toLowerCase()}`;
+  return (
+    <ConversationProvider serviceURL={serviceURL} assistantID={assistantID} browserKeyScope={scope} onBrowserKeyStorageUnavailable={() => setLostScope(scope)}>
+      {lostScope === scope && <p>This browser does not keep your Conversations now. They may not come back after a reload.</p>}
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+export function createPublicClient(assistantID: string, onStorageUnavailable: () => void): AssistantClient {
+  return createAssistantClient({ serviceURL, assistantID, onBrowserKeyStorageUnavailable: onStorageUnavailable });
+}
+
+export function createBrowserBoundClient(assistantID: string): AssistantClient {
+  return createAssistantClient({ serviceURL, assistantID, getSessionToken, browserKey: true });
 }
 
 const encoder = new TextEncoder();

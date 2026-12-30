@@ -5,7 +5,13 @@ sidebar_label: "Conversation history"
 
 # Conversation history
 
-Every Conversation is stored, encrypted, under the End User's ID and the Assistant. The End User finds their history again on any device where they sign in to your product.
+Every Conversation is stored, encrypted, under the End User's ID and the Assistant. Where the End User finds their history again depends on the Assistant's [access mode](guarantee.md#access-modes):
+
+| Access mode | The history follows |
+|---|---|
+| `endUser` | The End User, on any device where they sign in to your product |
+| `browserKey` | The End User in one browser: each browser where they sign in has a history of its own. Cleared site data starts an empty history. [One history per browser](session-tokens.md#one-history-per-browser) |
+| `noBackend` | The Browser Key, and the scope when the page gives one: one history per browser profile, or per wallet in that browser. Cleared site data starts an empty history. [The Browser Key](static-sites.md#the-browser-key) |
 
 ## In the page
 
@@ -75,6 +81,8 @@ Run it for each Assistant the user could reach. `call` is the small helper of th
 - `…/end-user-conversations/search` with `{ endUserID }` lists that End User's Conversations: IDs, dates and message counts, never content.
 - Add `conversationIDs` to the delete request to delete only some.
 - Deleting an Assistant deletes all its Conversations.
+- In `browserKey` mode, search and delete cover the Conversations of every browser of that End User.
+- In `noBackend` mode, no backend names the End User, and both routes need the exact `bk_…` End User ID, which the SDK does not show. The End User deletes their Conversations in the page, and Retention deletes the rest: [Delete history](static-sites.md#delete-history).
 
 ## What stays after deletion
 

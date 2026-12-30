@@ -42,7 +42,7 @@ interface Manifest { docker_compose_file: string; allowed_envs: string[]; [key: 
 
 const record = JSON.parse(readFileSync("deploy/embed-app.json", "utf8")) as AppRecord;
 const appId = record.appId.replace(/^0x/, "").toLowerCase();
-const rpcURL = process.env.BASE_RPC_URL ?? "https://base-rpc.publicnode.com";
+const rpcURL = process.env.BASE_RPC_URL ?? "https://base.gateway.tenderly.co";
 
 function secret(name: string): string {
   const value = process.env[name];
@@ -197,7 +197,7 @@ async function phalaAllows(cvm: Cvm, composeHash: string): Promise<boolean> {
  * Every compose hash the contract ever allowed, with the transaction that
  * allowed it.
  * ponytail: walks every block since the contract was created, 10 000 at a
- * time (a year of Base is about 1 600 requests). Keep a cursor in a release
+ * time (1 470 requests in 5 minutes on 2026-12-30). Keep a cursor in a release
  * or use an indexer when this gets slow.
  */
 async function authorizations(): Promise<Map<string, string>> {

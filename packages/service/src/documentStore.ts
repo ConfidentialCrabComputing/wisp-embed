@@ -7,6 +7,7 @@ import {
   insertConversation,
   joinedInScope,
   lockConversation,
+  endUserParameters,
   scopeParameters,
 } from "./conversations.js";
 import type { StoredEntry } from "./conversations.js";
@@ -114,7 +115,7 @@ export type Reservation =
   | { kind: "existing"; record: StoredDocumentRecord }
   | {
       kind:
-        "documentProcessing" | "tooManyUnsentDocuments";
+        "documentProcessing" | "tooManyUnsentDocuments" | "conversationNotFound";
     };
 
 export async function lockEndUserDocuments(db: Queryable, scope: ConversationScope): Promise<void> {
@@ -131,7 +132,8 @@ export async function lockEndUserDocuments(db: Queryable, scope: ConversationSco
  * many Conversations get past the limit. The documents of the End User's
  * admitted running messages, which runningDocuments names under the lock,
  * count as unsent once, since billing may still give them back; a message
- * that sends documents and its undo take the same lock.
+ * that sends documents and its undo take the same lock. An ID that another
+ * Browser Key of the same End User holds answers conversationNotFound.
  */
 export async function reserveDocument(pool: pg.Pool, context: DocumentContext, runningDocuments: () => RunningDocument[]): Promise<Reservation> {
   return inTransaction(pool, async (client): Promise<Reservation> => {
@@ -150,7 +152,7 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext, r
     const running = runningDocuments();
     const counted = await client.query<{ unsent: number }>(
       `SELECT count(*) FILTER (WHERE d.state <> 'sent' OR (c.conversation_id, d.document_id) IN (SELECT * FROM unnest($4::uuid[], $5::uuid[])))::int AS unsent ${endUserDocuments}`,
-      [...scopeParameters(context), running.map((document) => document.conversationID), running.map((document) => document.documentID)],
+      [...endUserParameters(context), running.map((document) => document.conversationID), running.map((document) => document.documentID)],
     );
     if ((counted.rows[0]?.unsent ?? 0) >= maxUnsentDocuments) {
       return { kind: "tooManyUnsentDocuments" };
@@ -161,8 +163,11 @@ export async function reserveDocument(pool: pg.Pool, context: DocumentContext, r
       opened = await insertConversation(client, context, context.conversationID);
       locked = await lockConversation(client, context, context.conversationID);
     }
-    if (!locked) {
+    if (!locked && context.browserKeyDigest === null) {
       throw new Error("The Conversation was inserted and locked in this transaction");
+    }
+    if (!locked) {
+      return { kind: "conversationNotFound" };
     }
     if (opened) {
       await client.query("UPDATE conversations SET opened_by_upload = true WHERE conversation_key = $1", [locked.conversationKey]);

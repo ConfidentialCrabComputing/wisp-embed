@@ -78,7 +78,7 @@ describe("a model's own output budget", () => {
     stack.client.registerTool("getBalance", handler);
     stack.fake.set({ responder: () => [...toolCallReply([{ callID: "half", name: "getBalance", parts: ['{"curr'] }], "length"), { data: { choices: [], usage: { prompt_tokens: 900, completion_tokens: 16_384 } } }] });
     const events: string[] = [];
-    expect(await stack.conversation.sendMessage("Cut", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Cut", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect([events.includes("tool.call"), handler.mock.calls.length]).toEqual([false, 0]);
     expect((await stack.conversation.read()).entries.some((entry) => entry.kind === "toolCalls")).toBe(false);
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: false });
@@ -92,7 +92,7 @@ describe("a model's own output budget", () => {
     const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
     stack.fake.set({ frameDelayMs: 200, responder: () => [chunk(null, "length"), usage, ...filler] });
     const started = performance.now();
-    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(performance.now() - started).toBeLessThan(3_000);
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: false });
   });
@@ -104,7 +104,7 @@ describe("a model's own output budget", () => {
     const filler = Array.from({ length: 60 }, () => ({ data: { choices: [] } }));
     stack.fake.set({ frameDelayMs: 200, responder: () => [chunk(null, "length"), ...filler] });
     const started = performance.now();
-    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Cut")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(performance.now() - started).toBeLessThan(9_000);
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: true });
   });
@@ -113,14 +113,14 @@ describe("a model's own output budget", () => {
     await useModel("fake-other");
     const early = { data: { choices: [{ index: 0, delta: { content: "" } }], usage: { prompt_tokens: 900, completion_tokens: 0 } } };
     stack.fake.set({ responder: () => [early, chunk(null, "length")] });
-    expect(await stack.conversation.sendMessage("Early")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Early")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: true });
     stack.fake.set({ responder: () => [early, chunk(null, "length"), { data: { choices: [], usage: { prompt_tokens: 900, completion_tokens: 16_000 } } }] });
-    expect(await stack.conversation.sendMessage("Late")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Late")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(await lastUsage()).toEqual({ output_tokens: 16_000, estimated: false });
     const finishWithUsage = { data: { choices: [{ index: 0, delta: {}, finish_reason: "length" }], usage: { prompt_tokens: 900, completion_tokens: 15_000 } } };
     stack.fake.set({ responder: () => [early, finishWithUsage] });
-    expect(await stack.conversation.sendMessage("Same")).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(await stack.conversation.sendMessage("Same")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(await lastUsage()).toEqual({ output_tokens: 15_000, estimated: false });
   });
 
@@ -131,7 +131,7 @@ describe("a model's own output budget", () => {
     for (const ending of endings) {
       stack.fake.set({ responder: () => [reasoning, chunk(null, "length"), ...ending] });
       const events: string[] = [];
-      expect(await stack.conversation.sendMessage("Think", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+      expect(await stack.conversation.sendMessage("Think", { onEvent: (event) => events.push(event.kind) })).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
       expect(events).not.toContain("text.delta");
       expect(await lastUsage()).toEqual({ output_tokens: 16_384, estimated: true });
     }

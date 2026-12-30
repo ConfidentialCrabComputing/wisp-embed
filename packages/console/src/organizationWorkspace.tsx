@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AssistantEditor, NoAssistantSelected } from "./assistantEditor.js";
-import { emptyDraft, toDocument, toDraft } from "./assistantForm.js";
+import { creation, emptyDraft, toDocument, toDraft } from "./assistantForm.js";
 import { issueErrors } from "./assistantIssues.js";
 import type { Assistant, Draft, Model } from "./assistantForm.js";
 import { AssistantList } from "./assistantList.js";
+import { IntegrationSettings } from "./integrationSettings.js";
+import { PublicAccessControl } from "./publicAccessControl.js";
 import { routePath } from "./consoleRoutes.js";
 import type { Route } from "./consoleRoutes.js";
 import { KnowledgeBaseScreen } from "./knowledgeBaseScreen.js";
@@ -23,17 +25,20 @@ import {
   isUnchanged,
   mayReplace,
   withDraft,
+  withPublicAccessOf,
 } from "./workspaceSelection.js";
 import type { Selection } from "./workspaceSelection.js";
 
 export function OrganizationWorkspace({
   api,
+  serviceURL,
   route,
   navigate,
   listSlot,
   onReady,
 }: {
   api: ManagementAPI;
+  serviceURL: string;
   route: Route;
   navigate: (route: Route) => void;
   /** The sidebar element the list goes into; without one the list stands beside the editor. */
@@ -278,6 +283,72 @@ export function OrganizationWorkspace({
     report(outcome);
   }
 
+  async function changePublicAccess(
+    target: ManagementAPI,
+    opened: Assistant,
+    on: boolean,
+  ): Promise<void> {
+    const { assistantID } = opened;
+    let reviewed: string | undefined;
+    if (on) {
+      reviewed = opened.updatedAt;
+    }
+    const outcome = await target.setPublicAccess(assistantID, on, reviewed);
+    if (current.current !== target) {
+      throw new Error("The Organization changed");
+    }
+    if (outcome.kind === "invalid") {
+      setNotice(`The service refused the change: ${outcome.issues.map((issue) => issue.message).join(" ")}`);
+      throw new Error("Public access did not change");
+    }
+    const adopt = (newer: Assistant) => {
+      setSelection((latest) => latest && withPublicAccessOf(latest, newer));
+    };
+    let shown: Assistant | undefined;
+    if (outcome.kind === "ok") {
+      shown = outcome.value;
+    } else {
+      const conflict = outcome.kind === "refused" && outcome.error === "assistantChanged";
+      if (outcome.kind === "unknown" || conflict) {
+        const reread = await target.readAssistant(assistantID);
+        if (reread.kind === "ok" && current.current === target) {
+          shown = reread.value;
+        }
+      }
+      if (shown?.document.publicAccess !== on) {
+        if (shown) {
+          adopt(shown);
+        }
+        if (conflict) {
+          let notice = `Public access did not change: other changes to ${opened.document.name} were saved at the same time. Try again.`;
+          if (on) {
+            let next = "Check this version, then try again.";
+            if (!shown) {
+              next = "The Console could not read the newer version: select Refresh, then try again.";
+            }
+            notice = `Public access did not change: ${opened.document.name} changed after you opened it. ${next}`;
+          }
+          setNotice(notice);
+          await reload(target, false);
+          return;
+        }
+        if (shown) {
+          setNotice(`Public access of ${shown.document.name} did not change. Try again.`);
+        } else {
+          report(outcome);
+        }
+        throw new Error("Public access did not change");
+      }
+    }
+    adopt(shown);
+    let state = "suspended";
+    if (on) {
+      state = "on";
+    }
+    setNotice(`Public access of ${shown.document.name} is ${state}.`);
+    await reload(target, false);
+  }
+
   async function save(): Promise<void> {
     if (!selection) {
       return;
@@ -298,7 +369,7 @@ export function OrganizationWorkspace({
         existing.updatedAt,
       );
     } else {
-      outcome = await api.createAssistant(document);
+      outcome = await api.createAssistant(creation(document));
     }
     if (current.current !== api) {
       return;
@@ -313,6 +384,7 @@ export function OrganizationWorkspace({
     route.view === "assistants" || route.view === "knowledgeBase";
   let editor = <NoAssistantSelected />;
   if (selection) {
+    const opened = selection.assistant;
     editor = (
       <AssistantEditor
         assistant={selection.assistant}
@@ -325,6 +397,19 @@ export function OrganizationWorkspace({
           setSelection((latest) => latest && withDraft(latest, draft))
         }
         onSave={() => void save()}
+        publicAccess={
+          opened?.document.access === "noBackend" && (
+            <>
+              <PublicAccessControl
+                assistant={opened}
+                saving={saving}
+                edited={!isUnchanged(selection)}
+                onChange={(reviewed, on) => changePublicAccess(api, reviewed, on)}
+              />
+              <IntegrationSettings serviceURL={serviceURL} assistant={opened} />
+            </>
+          )
+        }
         knowledgeBase={
           assistantsVisible &&
           selection.assistant && (

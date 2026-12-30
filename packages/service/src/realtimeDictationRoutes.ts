@@ -5,7 +5,9 @@ import type pg from "pg";
 import { readAssistant } from "./assistants.js";
 import { readBounded } from "./boundedBody.js";
 import { requireSessionToken, sessionTokenScope } from "./browserAccess.js";
+import { retryAfterSeconds } from "./attachmentUsage.js";
 import { withRetries } from "./database.js";
+import { secondsLeft } from "./dictationUsage.js";
 import { parseUUID } from "./fieldSchemas.js";
 import type { AppContext, Environment, Http } from "./http.js";
 import type { Outcome } from "./log.js";
@@ -32,6 +34,7 @@ const refusalStatus: Record<string, ContentfulStatusCode> = {
   dictationExpired: 410,
   originNotAllowed: 403,
   tooManyStarts: 429,
+  dictationBudgetExhausted: 429,
   realtimeFull: 503,
   dictationUnavailable: 502,
   organizationNotLinked: 403,
@@ -42,8 +45,8 @@ function refuse(http: Http, context: AppContext, refusal: Outcome): Response {
   return http.fail(context, refusalStatus[refusal] ?? 400, refusal);
 }
 
-function liveCall(http: Http, context: AppContext, dependencies: { sessionTokenKey: Buffer; keyring: Keyring }): LiveCall | Response {
-  const scope = sessionTokenScope(http, context, dependencies);
+async function liveCall(http: Http, context: AppContext, dependencies: { sessionTokenKey: Buffer; keyring: Keyring }): Promise<LiveCall | Response> {
+  const scope = await sessionTokenScope(http, context, dependencies);
   if (scope instanceof Response) {
     return scope;
   }
@@ -102,22 +105,32 @@ export function registerRealtimeDictationRoutes(
       return { kind: "linked", clerkOrganizationID: found.value };
     };
     const currentAssistant = () => readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
-    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, organizationLink });
+    const left = (limit: number) => secondsLeft(dependencies.pool, scope.assistantID, limit);
+    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, organizationLink, secondsLeft: left });
     if (answer.kind === "accepted") {
       return http.reply(context, 200, { acceptanceID: answer.acceptanceID });
     }
     if (answer.retryAfterSeconds !== undefined) {
       context.header("retry-after", String(answer.retryAfterSeconds));
     }
+    if (answer.retryAt !== undefined) {
+      context.header("retry-after", retryAfterSeconds(answer.retryAt));
+      return http.reply(context, 429, { error: answer.refusal, retryAt: answer.retryAt });
+    }
     return refuse(http, context, answer.refusal);
   });
 
-  app.delete(dictationPath, requireSessionToken(http, dependencies), (context) => {
+  app.delete(dictationPath, requireSessionToken(http, dependencies, "admit"), (context) => {
     const dictationID = parseUUID(context.req.param("dictationID"));
     if (!dictationID) {
       return refuse(http, context, "dictationNotFound");
     }
-    const refusal = realtime.end(ownerOf(context.get("admission").scope, dictationID), true);
+    const { scope, assistant } = context.get("admission");
+    let publicAssistantID: string | undefined;
+    if (assistant.document.access === "noBackend") {
+      publicAssistantID = assistant.assistantID;
+    }
+    const refusal = realtime.end(ownerOf(scope, dictationID), true, publicAssistantID);
     if (refusal) {
       context.header("retry-after", String(refusal.retryAfterSeconds));
       return refuse(http, context, refusal.refusal);
@@ -126,7 +139,7 @@ export function registerRealtimeDictationRoutes(
   });
 
   app.put(`${acceptancePath}/chunks/:index`, async (context) => {
-    const call = liveCall(http, context, dependencies);
+    const call = await liveCall(http, context, dependencies);
     if (call instanceof Response) {
       return call;
     }
@@ -155,7 +168,7 @@ export function registerRealtimeDictationRoutes(
   });
 
   app.put(`${acceptancePath}/stop`, http.limitBody(1024), async (context) => {
-    const call = liveCall(http, context, dependencies);
+    const call = await liveCall(http, context, dependencies);
     if (call instanceof Response) {
       return call;
     }
@@ -177,8 +190,8 @@ export function registerRealtimeDictationRoutes(
     return http.noContent(context);
   });
 
-  app.get(`${acceptancePath}/events`, (context) => {
-    const call = liveCall(http, context, dependencies);
+  app.get(`${acceptancePath}/events`, async (context) => {
+    const call = await liveCall(http, context, dependencies);
     if (call instanceof Response) {
       return call;
     }

@@ -6,12 +6,15 @@ import type { UsageScope } from "./usageLedger.js";
 
 export type OrganizationLink = { kind: "linked"; clerkOrganizationID: string } | { kind: "refused"; refusal: LinkRefusal };
 
-export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
+export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number; retryAt?: string };
 
 export interface AssistantSwitches {
   dictation: boolean;
   realtimeDictation: boolean;
   allowedOrigins: readonly string[];
+  limits: { dictationSecondsPerDay?: number };
+  access?: string;
+  publicAccess?: boolean;
 }
 
 export interface AssistantVersion {
@@ -22,6 +25,7 @@ export interface AssistantVersion {
 export interface RealtimeAccess {
   origins: readonly string[];
   assistantUpdatedAt: string;
+  dictationSecondsPerDay: number | undefined;
 }
 
 export interface RealtimeStartRequest {
@@ -32,6 +36,7 @@ export interface RealtimeStartRequest {
   assistant: AssistantVersion;
   currentAssistant: () => Promise<AssistantVersion | undefined>;
   organizationLink: () => Promise<OrganizationLink>;
+  secondsLeft: (limit: number) => Promise<{ left: number; retryAt: string }>;
 }
 
 export interface RealtimeOwner {
@@ -49,11 +54,17 @@ export interface LiveCall {
 export type RealtimeEntry =
   | ({ state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer> } & RealtimeAccess)
   | ({ state: "live"; acceptanceID: string; place: string; stream: RealtimeStream } & RealtimeAccess)
-  | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number } & RealtimeAccess);
+  | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number; refusal?: Extract<StartAnswer, { kind: "refused" }> } & RealtimeAccess);
 
+/*
+ * A dictation belongs to its holder, the End User with the Browser Key on a
+ * browserKey Assistant, so each new channel must prove the same key to
+ * continue it. Its place stays the End User's, so one End User has one
+ * dictation in progress across keys.
+ */
 export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
   const endUser = scope.endUserHash.toString("hex");
-  return { key: `${scope.organizationID}/${scope.assistantID}/${endUser}/${dictationID}`, place: `${scope.organizationID}/${endUser}`, organizationID: scope.organizationID };
+  return { key: `${scope.organizationID}/${scope.assistantID}/${scope.holderHash.toString("hex")}/${dictationID}`, place: `${scope.organizationID}/${endUser}`, organizationID: scope.organizationID };
 }
 
 /*

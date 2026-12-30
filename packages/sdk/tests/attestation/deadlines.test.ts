@@ -23,7 +23,7 @@ vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
   };
 });
 
-const channelFailed = { status: "failed", reason: "channelFailed" };
+const channelFailed = { status: "failed", reason: "channelFailed", endedBy: "transport" };
 const empty = { conversations: [] };
 
 afterEach(() => {

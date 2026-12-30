@@ -54,6 +54,7 @@ export const realtimeRefusals = [
   "tooManyStarts",
   "realtimeFull",
   "dictationUnavailable",
+  "dictationBudgetExhausted",
   "organizationNotLinked",
   "organizationUnavailable",
 ] as const;
@@ -86,7 +87,7 @@ const eventIDSchema = z.int().positive();
 export const realtimeEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("partial"), eventID: eventIDSchema, offset: z.int().min(0), text: z.string() }),
   z.object({ type: z.literal("idle"), eventID: eventIDSchema }),
-  z.object({ type: z.literal("limit"), eventID: eventIDSchema }),
+  z.object({ type: z.literal("limit"), eventID: eventIDSchema, retryAt: z.string().optional() }),
   z.object({ type: z.literal("commit"), eventID: eventIDSchema }),
   z.object({ type: z.literal("final"), eventID: eventIDSchema, text: z.string(), confirmed: z.boolean() }),
   z.object({ type: z.literal("failed"), eventID: eventIDSchema, reason: z.enum(realtimeFailureReasons) }),

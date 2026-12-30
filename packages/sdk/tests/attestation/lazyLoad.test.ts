@@ -33,7 +33,7 @@ describe("the verifier library", () => {
     off.close();
     const gateway = await embedClient();
     gateway.enclave.handshakes.push(() => new Response("<html>Forbidden</html>", { status: 403 }));
-    expect(await gateway.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "channelFailed" });
+    expect(await gateway.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "channelFailed", endedBy: "transport" });
     expect(library.loaded).toBe(0);
     expect(await listed(gateway.enclave, gateway.client)).toEqual({ conversations: [] });
     expect(library.loaded).toBe(1);

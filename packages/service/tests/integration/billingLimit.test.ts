@@ -360,13 +360,13 @@ describe("a Turn the Organization's Wisp billing refuses", () => {
 
   it("fails the Turn as modelUnavailable, and keeps it, when a 402 with a billing code is not wisp-proxy's billing refusal", async () => {
     stack.fake.set({ responder: () => ({ status: 402, body: JSON.stringify({ error: { type: "billing_error", code: "quota_exhausted", message: "Out of credits" } }) }) });
-    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed"]);
   });
 
   it("fails the Turn as modelUnavailable, and keeps it, when billing could not answer", async () => {
     refuse("billing_unavailable");
-    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await stack.conversation.sendMessage("Hi")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed"]);
   });
 

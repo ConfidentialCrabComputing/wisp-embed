@@ -152,6 +152,29 @@ describe("realtime dictation in the SDK", () => {
     expect(service.chunks).toEqual([]);
   });
 
+  it("ends with the allowance refusal and its reset, without a clip, when the start finds the daily allowance spent", async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    const service = serve(() => Response.json({ error: "dictationBudgetExhausted", retryAt }, { status: 429, headers: { "retry-after": "600" } }));
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    microphone.emit(3_200);
+    expect((await settled()).result).toEqual({ kind: "refused", reason: "dictationBudgetExhausted", retryAt });
+    expect(service.deletes).toEqual([service.starts[0]?.dictationID]);
+    expect(service.clips).toEqual([]);
+    expect(microphone.stoppedTracks).toBe(2);
+  });
+
+  it("goes on as a clip after another 429 refusal of the start", async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const service = serve(() => Response.json({ error: "tooManyStarts" }, { status: 429, headers: { "retry-after": "5" } }));
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    microphone.emit(3_200);
+    await vi.waitFor(() => expect(service.deletes).toHaveLength(1));
+    client?.dictation.stop();
+    expect((await settled()).result).toEqual({ kind: "text", text: "from the clip", confirmed: true });
+    expect(service.clips).toHaveLength(1);
+  });
+
   it("holds the clip of a stop before the answer, and sends it naming the ID when the start gives up", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     let refuse: () => void = () => undefined;
@@ -368,6 +391,28 @@ describe("realtime dictation in the SDK", () => {
     expect(service.clips).toEqual([`?replaces=${service.starts[0]?.dictationID ?? ""}`]);
   });
 
+  it("goes on as a clip when the allowance refusal of the start is read after the deadline", { timeout: 10_000 }, async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const late = () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          timer = setTimeout(() => {
+            controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "dictationBudgetExhausted", retryAt: "2026-12-22T00:00:00.000Z" })));
+            controller.close();
+          }, 3_300);
+        },
+        cancel: () => clearTimeout(timer),
+      });
+      return new Response(body, { status: 429, headers: { "content-type": "application/json" } });
+    };
+    const service = serve(late);
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(service.deletes).toHaveLength(1), { timeout: 6_000 });
+    client?.dictation.stop();
+    expect((await settled()).result).toEqual({ kind: "text", text: "from the clip", confirmed: true });
+  });
+
   it("sends the chunks and the stop when the End User stopped before the acceptance came", async () => {
     microphone = installFakeMicrophone({ bytes: webm });
     let accept: () => void = () => undefined;
@@ -405,6 +450,18 @@ describe("realtime dictation in the SDK", () => {
     await vi.waitFor(() => expect(service.stops).toEqual([{ lastIndex: 0 }]));
     service.send({ type: "final", eventID: 2, text: "long text", confirmed: false });
     expect((await settled()).result).toEqual({ kind: "text", text: "long text", confirmed: false });
+  });
+
+  it("returns the final text with the reset of a limit event given at a spent daily allowance", async () => {
+    microphone = installFakeMicrophone({ bytes: webm });
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    const service = serve(accepted);
+    await client?.dictation.start({ language: "en", roomBytes: 4_096 });
+    await vi.waitFor(() => expect(service.eventReads).toEqual([0]));
+    service.send({ type: "limit", eventID: 1, retryAt });
+    service.send({ type: "commit", eventID: 2 });
+    service.send({ type: "final", eventID: 3, text: "short text", confirmed: false });
+    expect((await settled()).result).toEqual({ kind: "text", text: "short text", confirmed: false, retryAt });
   });
 
   it("fails as a protocol error on an event whose SSE id is not its ID, and frees the dictation", async () => {

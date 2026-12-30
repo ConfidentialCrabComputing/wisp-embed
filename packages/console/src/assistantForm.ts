@@ -1,3 +1,5 @@
+export type AccessMode = "endUser" | "browserKey" | "noBackend";
+
 export interface ClientTool {
   name: string;
   description: string;
@@ -20,12 +22,17 @@ export interface AssistantDocument {
     imagesPerMessage: number;
     documentBytes?: number;
     documentsPerMessage?: number;
+    attachmentBytesPerDay?: number;
+    concurrentDocumentReads?: number;
+    dictationSecondsPerDay?: number;
   };
   retentionMinutes: number;
   allowedOrigins: string[];
   dictation: boolean;
   realtimeDictation?: boolean;
   cancelOnDisconnect?: boolean;
+  access?: AccessMode;
+  publicAccess?: boolean;
 }
 
 export interface Assistant {
@@ -75,11 +82,15 @@ export interface Draft {
   imagesPerMessage: string;
   documentBytes: string;
   documentsPerMessage: string;
+  attachmentBytesPerDay: string;
+  concurrentDocumentReads: string;
+  dictationSecondsPerDay: string;
   retentionMinutes: string;
   allowedOrigins: string;
   dictation: boolean;
   realtimeDictation: boolean;
   cancelOnDisconnect: boolean;
+  access: AccessMode;
 }
 
 export type FieldErrors = Record<string, string>;
@@ -89,8 +100,12 @@ export const minimumToolTimeoutSeconds = 1;
 export const maximumToolTimeoutSeconds = 120;
 const defaultDocumentBytes = 10 * 1024 * 1024;
 const defaultDocumentsPerMessage = 5;
+const defaultImagesPerMessage = 5;
 export const maximumAssistantTokens = 1_000_000_000_000;
 export const maximumAssistantTurns = 10_000;
+export const maximumAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
+export const maximumConcurrentDocumentReads = 5;
+export const maximumDictationSecondsPerDay = 86_400;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
@@ -114,15 +129,32 @@ export function emptyDraft(model: string): Draft {
     tokensPerMonth: "",
     concurrentTurns: "",
     imageBytes: String(2 * 1024 * 1024),
-    imagesPerMessage: "5",
+    imagesPerMessage: String(defaultImagesPerMessage),
     documentBytes: String(defaultDocumentBytes),
     documentsPerMessage: String(defaultDocumentsPerMessage),
+    attachmentBytesPerDay: "",
+    concurrentDocumentReads: "",
+    dictationSecondsPerDay: "",
     retentionMinutes: "60",
     allowedOrigins: "",
     dictation: false,
     realtimeDictation: false,
     cancelOnDisconnect: false,
+    access: "endUser",
   };
+}
+
+/*
+ * Sets the access mode of an Assistant being created. Without a backend,
+ * images and documents start at 0, so the attachment budget turns on only
+ * the counts the Member then sets; with a backend, they start at the
+ * defaults.
+ */
+export function withAccess(draft: Draft, access: AccessMode): Draft {
+  if (access === "noBackend") {
+    return { ...draft, access, imagesPerMessage: "0", documentsPerMessage: "0" };
+  }
+  return { ...draft, access, imagesPerMessage: String(defaultImagesPerMessage), documentsPerMessage: String(defaultDocumentsPerMessage) };
 }
 
 export function emptyTool(): ToolDraft {
@@ -165,11 +197,15 @@ export function toDraft(document: AssistantDocument): Draft {
     documentsPerMessage: String(
       document.limits.documentsPerMessage ?? defaultDocumentsPerMessage,
     ),
+    attachmentBytesPerDay: optionalText(document.limits.attachmentBytesPerDay),
+    concurrentDocumentReads: optionalText(document.limits.concurrentDocumentReads),
+    dictationSecondsPerDay: optionalText(document.limits.dictationSecondsPerDay),
     retentionMinutes: String(document.retentionMinutes),
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
     realtimeDictation: document.realtimeDictation ?? false,
     cancelOnDisconnect: document.cancelOnDisconnect ?? false,
+    access: document.access ?? "endUser",
   };
 }
 
@@ -249,6 +285,50 @@ function parameters(
 }
 
 const maximumNameLength = 100;
+const withoutBackend = "An Assistant without a backend";
+
+/*
+ * Applies the rules of an Assistant without a backend, which has no backend
+ * to fill Prompt Variables or vouch for uploads and dictation: it needs the
+ * three Assistant budgets and an allowed origin. It keeps dictation off until
+ * the daily allowance of dictation seconds is set, images and documents off
+ * until the daily attachment budget is set, and then needs the cap on
+ * concurrent reads to take documents.
+ */
+function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void {
+  for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
+    if (document.limits[cap] === undefined) {
+      errors[cap] ??= `${withoutBackend} needs this budget.`;
+    }
+  }
+  if (document.allowedOrigins.length === 0) {
+    errors.allowedOrigins ??= `${withoutBackend} needs at least one allowed origin.`;
+  }
+  if (document.prompt.variables.length > 0) {
+    const named = document.prompt.variables.map((name) => `{{${name}}}`).join(", ");
+    errors.template ??= `${withoutBackend} has no Prompt Variables, since no backend fills them: remove ${named}.`;
+  }
+  if (document.limits.dictationSecondsPerDay === undefined) {
+    document.dictation = false;
+    delete document.realtimeDictation;
+  }
+  if (document.limits.attachmentBytesPerDay === undefined) {
+    document.limits.imagesPerMessage = 0;
+    document.limits.documentsPerMessage = 0;
+    delete errors.imagesPerMessage;
+    delete errors.documentsPerMessage;
+  }
+  if ((document.limits.documentsPerMessage ?? 0) > 0 && document.limits.concurrentDocumentReads === undefined) {
+    errors.concurrentDocumentReads ??= `${withoutBackend} needs this cap to take documents.`;
+  }
+}
+
+export function creation(document: AssistantDocument): AssistantDocument {
+  if (document.access === "noBackend") {
+    return { ...document, publicAccess: false };
+  }
+  return document;
+}
 
 export function toDocument(draft: Draft): {
   document: AssistantDocument;
@@ -352,6 +432,24 @@ export function toDocument(draft: Draft): {
       errors,
       maximumAssistantTokens,
     ),
+    attachmentBytesPerDay: optionalInteger(
+      draft.attachmentBytesPerDay,
+      "attachmentBytesPerDay",
+      errors,
+      maximumAttachmentBytesPerDay,
+    ),
+    concurrentDocumentReads: optionalInteger(
+      draft.concurrentDocumentReads,
+      "concurrentDocumentReads",
+      errors,
+      maximumConcurrentDocumentReads,
+    ),
+    dictationSecondsPerDay: optionalInteger(
+      draft.dictationSecondsPerDay,
+      "dictationSecondsPerDay",
+      errors,
+      maximumDictationSecondsPerDay,
+    ),
     concurrentTurns: optionalInteger(
       draft.concurrentTurns,
       "concurrentTurns",
@@ -369,6 +467,13 @@ export function toDocument(draft: Draft): {
   }
   if (draft.cancelOnDisconnect) {
     document.cancelOnDisconnect = true;
+  }
+  if (draft.access === "browserKey") {
+    document.access = "browserKey";
+  }
+  if (draft.access === "noBackend") {
+    document.access = "noBackend";
+    applyNoBackend(document, errors);
   }
   if (document.limits.documentBytes === defaultDocumentBytes) {
     delete document.limits.documentBytes;

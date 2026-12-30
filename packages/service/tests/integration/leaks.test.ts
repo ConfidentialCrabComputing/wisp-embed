@@ -7,7 +7,7 @@ import { turnPath } from "@usewisp/embed-protocol/turn";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
-import { call, operatorToken, secretOf, testDocument } from "../helpers/api.js";
+import { call, operatorToken, publicDocument, secretOf, testDocument } from "../helpers/api.js";
 import type { CallOptions, CreatedKey, TestAssistant } from "../helpers/api.js";
 import { serviceCredential } from "../helpers/fakeProxy.js";
 import { errorMarker } from "../helpers/fakeStreams.js";
@@ -15,6 +15,10 @@ import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { sweep } from "../helpers/storage.js";
 import type { Scenario } from "../helpers/fakeStreams.js";
 import { modelRequests, postTurn, rawFrames, startStack } from "../helpers/stack.js";
+import { browserEndUserID, browserKeyHeader, browserSessionTokenPath, generateBrowserKey, publicKeyOf, signProof } from "@usewisp/embed-protocol/browserKey";
+import { fromB64u, toB64u } from "@usewisp/embed-protocol/channelBytes";
+import { exchange, openChannel } from "../helpers/fakeEnclave.js";
+import { withMessageID } from "../helpers/messageIDs.js";
 import type { Stack } from "../helpers/stack.js";
 
 const userMarker = "MARKER-USER-MESSAGE-91c2";
@@ -73,6 +77,55 @@ describe("content and credentials stay out of logs, paths, headers and the brows
     const visible = [...stack.sdkRequests.map((request) => `${request.url} ${request.headers} ${request.responseHeaders}`), ...stack.fake.requests.map((request) => `${request.path} ${JSON.stringify(request.headers)}`)].join("\n");
     for (const marker of [userMarker, replyMarker, errorMarker]) {
       expect(visible).not.toContain(marker);
+    }
+  });
+
+  it("never writes a Browser Key, its proofs, its End User ID or its token to any output, header or the model provider", async () => {
+    const created = await call<TestAssistant>(stack.service.url, "POST", "/v1/assistants", { key: stack.key, body: publicDocument() });
+    const assistantID = created.body.assistantID;
+    const pair = await generateBrowserKey();
+    const publicKey = await publicKeyOf(pair);
+    const channel = await openChannel(stack.service.url);
+    const channelID = fromB64u(channel.channelID) ?? new Uint8Array(0);
+    const mintProof = await signProof(pair, "sessionToken", channelID, assistantID);
+    const minted = await exchange(channel, 1, { method: "POST", path: browserSessionTokenPath(assistantID), headers: { "content-type": "application/json", [browserKeyHeader]: mintProof } }, new TextEncoder().encode("{}"));
+    const token = String((JSON.parse(minted.text) as { token: string }).token);
+    const requestProof = await signProof(pair, "request", channelID, assistantID);
+    const turnBody = new TextEncoder().encode(withMessageID(JSON.stringify({ message: { text: "Hi" }, createsConversation: true })));
+    const turn = await exchange(channel, 2, { method: "POST", path: turnPath(assistantID, randomUUID()), headers: { "content-type": "application/json", authorization: `Bearer ${token}`, [browserKeyHeader]: requestProof } }, turnBody);
+    expect(turn.text).toContain("turn.completed");
+    const outer: string[] = [];
+    const innerBefore = stack.innerRequests.length;
+    const client = createAssistantClient({
+      serviceURL: stack.service.url,
+      assistantID,
+      verification: "off",
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        outer.push(`${String(input)} ${JSON.stringify(init?.headers ?? {})} ${JSON.stringify([...response.headers])}`);
+        return response;
+      },
+    });
+    await client.startConversation().sendMessage("Hi");
+    client.close();
+    const sdkInner = stack.innerRequests.slice(innerBefore);
+    const sdkProofs = sdkInner.map((request) => request.headers[browserKeyHeader]).filter((proof) => proof !== undefined);
+    const sdkTokens = sdkInner.map((request) => request.headers.authorization?.replace(/^Bearer /, "")).filter((sdkToken) => sdkToken !== undefined);
+    const sdkKeys = new Set(sdkProofs.map((proof) => proof.split(".")[0] ?? ""));
+    expect(sdkKeys.size).toBe(1);
+    const [sdkKey] = sdkKeys;
+    expect(sdkKey).toHaveLength(87);
+    expect([sdkProofs.length >= 2, sdkTokens.length > 0]).toEqual([true, true]);
+    const sdkSecrets = [sdkKey ?? "", ...sdkProofs.map((proof) => proof.split(".")[1] ?? ""), await browserEndUserID(stack.organization.organizationID, assistantID, fromB64u(sdkKey ?? "") ?? new Uint8Array(0)), ...sdkTokens];
+    const secrets = [toB64u(publicKey), ...[mintProof, requestProof].map((proof) => proof.split(".")[1] ?? ""), await browserEndUserID(stack.organization.organizationID, assistantID, publicKey), token];
+    const output = captured.join("\n");
+    expect(output).toContain('"route":"tunnel"');
+    expect(fromB64u(sdkKey ?? "")).toHaveLength(65);
+    expect([...secrets, ...sdkSecrets].every((secret) => secret !== "")).toBe(true);
+    for (const secret of [...secrets, ...sdkSecrets]) {
+      expect(output).not.toContain(secret);
+      expect(outer.join("\n")).not.toContain(secret);
+      expect(JSON.stringify(stack.fake.requests)).not.toContain(secret);
     }
   });
 

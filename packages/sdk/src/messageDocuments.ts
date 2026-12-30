@@ -136,6 +136,24 @@ export async function prepareDocument(target: DocumentTarget, held: HeldDocument
 
 export const busyRetryMs = 1000;
 export const maxBusyMs = 120_000;
+export const maxBusyRetries = 3;
+export const maxBusyBackoffMs = 8000;
+
+const assistantBusy = "assistantDocumentReaderBusy";
+
+/*
+ * The wait before the next attempt of a busy upload: an exponential backoff
+ * from a second, at most eight seconds, with jitter over its upper half, and
+ * never before the time the service gave.
+ */
+export function busyDelay(retry: number, retryAt: string | undefined, now: number): number {
+  const base = Math.min(busyRetryMs * 2 ** retry, maxBusyBackoffMs);
+  const backoff = base / 2 + Math.random() * (base / 2);
+  if (retryAt === undefined) {
+    return backoff;
+  }
+  return Math.max(backoff, Date.parse(retryAt) - now);
+}
 export const maxUploadsAtOnce = 2;
 
 export function uploadSlots(): UploadSlots {
@@ -206,15 +224,19 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 
 /*
  * Uploads a document, in one of the client's upload slots, and answers its
- * description once the service read it. While the service still answers that
- * its readers are busy (this End User's places taken from another tab, or too
- * many documents waiting in the service), the SDK waits a second and sends it
- * again, for at most two minutes from the first attempt.
+ * description once the service read it. While the service answers that its
+ * readers are busy (this End User's places taken from another tab, or too
+ * many documents waiting in the service), the SDK sends it again after
+ * busyDelay, for at most two minutes from the first attempt, even when the
+ * wait ends late, as in a tab that slept. When the
+ * Assistant's reads are all taken, it sends it again at most three times
+ * within those two minutes. An abort stops the wait.
  */
 export async function uploadDocument(target: DocumentTarget, file: Blob, name: string, documentID: string, signal?: AbortSignal): Promise<DocumentDescription> {
   return inUploadSlot(target.uploads, signal, async () => {
     const giveUpAt = Date.now() + maxBusyMs;
-    for (;;) {
+    let assistantRetries = 0;
+    for (let retry = 0; ; retry += 1) {
       const answer = await target.transport.send(documentPath(target.assistantID, target.conversationID, documentID), {
         method: "PUT",
         body: file,
@@ -226,10 +248,20 @@ export async function uploadDocument(target: DocumentTarget, file: Blob, name: s
         return parsed(answer, documentDescriptionSchema);
       }
       const failure = await failureOf(answer);
-      if (failure.code !== "documentReaderBusy" || Date.now() + busyRetryMs >= giveUpAt) {
+      if (failure.code === assistantBusy) {
+        assistantRetries += 1;
+      }
+      if ((failure.code !== "documentReaderBusy" && failure.code !== assistantBusy) || assistantRetries > maxBusyRetries) {
         throw failure;
       }
-      await pause(busyRetryMs, signal);
+      const delay = busyDelay(retry, failure.retryAt, Date.now());
+      if (Date.now() + delay >= giveUpAt) {
+        throw failure;
+      }
+      await pause(delay, signal);
+      if (Date.now() >= giveUpAt) {
+        throw failure;
+      }
     }
   });
 }
@@ -258,7 +290,9 @@ function refusedAsMissing(outcome: TurnOutcome): boolean {
  * it), each document is uploaded again under a new ID, with the send's
  * signal, and the message is sent once more. The handles take their new IDs
  * only once every upload succeeded; a failed upload ends the send as a failed
- * outcome. The documents count as sent once the service stores the message,
+ * outcome at once, and every new ID, the failed one included since the
+ * service may have stored it before the failure, is deleted in the
+ * background, at best effort, since nothing could send them. The documents count as sent once the service stores the message,
  * which is when it took them, even when a lost response leaves the Turn to
  * be recovered from a read.
  */
@@ -283,13 +317,16 @@ export async function sendWithDocuments(
   if (documents.length === 0 || !refusedAsMissing(outcome)) {
     return outcome;
   }
+  const allocated: string[] = [];
   const uploaded: { document: PreparedDocument; documentID: string; description: DocumentDescription }[] = [];
   try {
     for (const document of documents) {
       const documentID = crypto.randomUUID();
+      allocated.push(documentID);
       uploaded.push({ document, documentID, description: await uploadDocument(target, document.file, document.description.name, documentID, signal) });
     }
   } catch (error) {
+    void Promise.allSettled(allocated.map((documentID) => deleteDocument(target, documentID)));
     return failedSendOutcome(error);
   }
   for (const { document, documentID, description } of uploaded) {

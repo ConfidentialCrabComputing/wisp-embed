@@ -311,7 +311,7 @@ export async function answerSessionTokenRequest(server: ServerClient, assistantI
 
 ## Step 5. The panel (frontend)
 
-Wrap the panel in `ConversationProvider` with `key={endUserID}`. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card and `createTask` as a call to the project's own API.
+Wrap the panel in `ConversationProvider` with `key={endUserID}`. `getSessionToken` calls the backend endpoint and returns the parsed `SessionToken` object, not a string. Implement `confirmTask` as the project's own confirmation card and `createTask` as a call to the project's own API. `confirmTask` shows nothing and rejects when `signal` is already aborted, adds its `abort` listener with `{ once: true }` before it shows the card, closes the card and rejects when `signal` aborts, and removes the listener once the End User answers.
 
 This is the type-checked file `packages/react/examples/quickStartPanel.tsx`:
 
@@ -371,7 +371,9 @@ function Chat(props: Pick<PanelProps, "confirmTask" | "createTask">) {
 
   useConversationClientTool("createTask", async (args, { signal }) => {
     const task = taskDraftOf(args);
-    if (!(await props.confirmTask(task, signal))) {
+    const accepted = await props.confirmTask(task, signal);
+    signal.throwIfAborted();
+    if (!accepted) {
       throw new ToolDeclined();
     }
     return props.createTask(task, signal);

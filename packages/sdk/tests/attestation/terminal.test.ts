@@ -60,10 +60,10 @@ describe("a failed verification", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { enclave, pins, client } = await embedClient();
     pins.answers.push(await pinsAnswer([{ ...(await testPins()), appId: "0bad" }]));
-    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "attestationFailed" });
+    expect(await client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "attestationFailed", endedBy: "transport" });
     vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
     await realTurns(5);
-    expect(await client.openConversation("c").sendMessage("Again")).toEqual({ status: "failed", reason: "attestationFailed" });
+    expect(await client.openConversation("c").sendMessage("Again")).toEqual({ status: "failed", reason: "attestationFailed", endedBy: "transport" });
     await expect(client.listConversations()).rejects.toMatchObject({ reason: "attestationFailed" });
     expect([enclave.handshakeCount(), enclave.tunnelRequests().length, client.status]).toEqual([1, 0, "attestationFailed"]);
     const fresh = await embedClient();

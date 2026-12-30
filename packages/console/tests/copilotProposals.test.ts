@@ -52,6 +52,12 @@ describe("a proposed Assistant document", () => {
     expect(documentIssues(created, models)).toEqual([]);
   });
 
+  it("keeps the access mode and the public access switch, so the dry run checks the stored mode", () => {
+    const base = { ...document, access: "noBackend" as const, publicAccess: true };
+    expect(proposedDocument(base, { assistantID: "a1", dictation: true })).toMatchObject({ access: "noBackend", publicAccess: true, dictation: true });
+    expect(proposedDocument(document, { assistantID: "a1" })).not.toHaveProperty("access");
+  });
+
   it("changes only the given fields of an Assistant", () => {
     const changed = proposedDocument(document, {
       assistantID: "a1",
@@ -206,6 +212,9 @@ describe("the field changes of a proposal", () => {
       "Assistant tokens per day",
       "Assistant tokens per month",
       "Concurrent Turns on the Assistant",
+      "Assistant attachment bytes per day",
+      "Concurrent document reads on the Assistant",
+      "Assistant dictation seconds per day",
       "Retention (minutes)",
       "Prompt",
     ]);
@@ -223,6 +232,16 @@ describe("the field changes of a proposal", () => {
     expect(uncapped.limits).not.toHaveProperty("tokensPerMonth");
     expect(uncapped.limits.concurrentTurns).toBe(3);
     expect(proposedDocument(capped, { concurrentTurns: null }).limits).not.toHaveProperty("concurrentTurns");
+    const attachments = proposedDocument(document, { attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 });
+    expect(changedFields(document, attachments, models)).toEqual([
+      { label: "Assistant attachment bytes per day", before: "No limit", after: "100,000,000" },
+      { label: "Concurrent document reads on the Assistant", before: "No limit", after: "2" },
+    ]);
+    const without = proposedDocument(attachments, { attachmentBytesPerDay: null, concurrentDocumentReads: null }).limits;
+    expect([without.attachmentBytesPerDay, without.concurrentDocumentReads]).toEqual([undefined, undefined]);
+    const allowance = proposedDocument(document, { dictationSecondsPerDay: 600 });
+    expect(changedFields(document, allowance, models)).toEqual([{ label: "Assistant dictation seconds per day", before: "No limit", after: "600" }]);
+    expect(proposedDocument(allowance, { dictationSecondsPerDay: null }).limits).not.toHaveProperty("dictationSecondsPerDay");
     expect(proposedDocument(document, { tokensPerEndUserPerDay: null }).limits.tokensPerEndUserPerDay).toBe(document.limits.tokensPerEndUserPerDay);
   });
 

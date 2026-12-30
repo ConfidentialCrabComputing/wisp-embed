@@ -65,8 +65,8 @@ describe("Knowledge Base retrieval failures", () => {
       const broken = await startTestService(serviceConfig(stack.fake, { embeddingModelDirectory }));
       const { client, conversation } = await createConversationFor(broken.url, stack.key, stack.assistant.assistantID);
       try {
-        expect(await conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable" });
-        expect(await conversation.sendMessage("and for refunds?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable" });
+        expect(await conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable", endedBy: "service" });
+        expect(await conversation.sendMessage("and for refunds?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable", endedBy: "service" });
         expect((await conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "turnFailed", "endUserMessage", "turnFailed"]);
       } finally {
         client.close();
@@ -83,7 +83,7 @@ describe("Knowledge Base retrieval failures", () => {
     const tiny = await startTestService(serviceConfig(stack.fake, { cataloguePolicy: { ...fixtureCataloguePolicy, outputTokens: 16_000 }, embeddingModelDirectory: join(tmpdir(), "wisp-embed-missing-model") }));
     const { client, conversation } = await createConversationFor(tiny.url, stack.key, stack.assistant.assistantID);
     try {
-      expect(await conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "contextTooLong" });
+      expect(await conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "contextTooLong", endedBy: "service" });
     } finally {
       client.close();
       await tiny.close();
@@ -104,15 +104,15 @@ describe("Knowledge Base retrieval failures", () => {
       await raiseRevision();
     };
     await tamper("passages", flipped(first.passages));
-    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable" });
+    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable", endedBy: "service" });
     await tamper("passages", first.passages);
     await tamper("passages", second.passages);
-    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable" });
+    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable", endedBy: "service" });
     await tamper("passages", first.passages);
     await tamper("vectors", flipped(first.vectors));
-    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable" });
+    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable", endedBy: "service" });
     await tamper("vectors", second.vectors);
-    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable" });
+    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "knowledgeBaseUnavailable", endedBy: "service" });
     await tamper("vectors", first.vectors);
     expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "completed", text: expect.any(String) });
     expect(requestBodies(stack.fake).map(tailBlock)).toHaveLength(1);
@@ -121,7 +121,7 @@ describe("Knowledge Base retrieval failures", () => {
   it("calls no model when retrieval uses up the Turn's deadline", { timeout: 120_000 }, async () => {
     stack = await startStack({ turnMaxMs: 1 });
     await uploadKnowledge(stack, "help-center.md", helpCenter);
-    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "modelFailed", detail: "turnDeadline" });
+    expect(await stack.conversation.sendMessage("How do I cancel a subscription?")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "turnDeadline" });
     expect(modelRequests(stack.fake)).toHaveLength(0);
   });
 
@@ -138,7 +138,7 @@ describe("Knowledge Base retrieval failures", () => {
       },
     });
     try {
-      expect(await stack.conversation.sendMessage("How do I create an API key?")).toEqual({ status: "failed", reason: "modelFailed", detail: "turnDeadline" });
+      expect(await stack.conversation.sendMessage("How do I create an API key?")).toEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "turnDeadline" });
     } finally {
       vi.restoreAllMocks();
     }

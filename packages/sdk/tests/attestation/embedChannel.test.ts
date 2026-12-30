@@ -12,7 +12,7 @@ vi.mock("@usewisp/attestation-schema", async (importOriginal) => {
   return { ...actual, loadDcapVerifyQuote: () => async () => ({ status: "UpToDate" }) };
 });
 
-const attestationFailed = { status: "failed", reason: "attestationFailed" };
+const attestationFailed = { status: "failed", reason: "attestationFailed", endedBy: "transport" };
 
 afterEach(() => {
   closeClients();
@@ -65,7 +65,7 @@ describe("the built-in verification of the browser client", () => {
   it("asks for no pins after a non-200 answer or a 200 that fails check 1, and tries again after the former", async () => {
     const gateway = await embedClient();
     gateway.enclave.handshakes.push(() => new Response("<html>Forbidden</html>", { status: 403, headers: { "content-type": "text/html" } }));
-    expect(await gateway.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "channelFailed" });
+    expect(await gateway.client.openConversation("c").sendMessage("Hi")).toEqual({ status: "failed", reason: "channelFailed", endedBy: "transport" });
     expect(gateway.pins.requests).toHaveLength(0);
     listing(gateway.enclave);
     expect(await gateway.client.listConversations()).toEqual({ conversations: [] });
@@ -84,7 +84,7 @@ describe("the built-in verification of the browser client", () => {
     pins.answers.push(() => new Response("unavailable", { status: 503 }));
     const before = Date.now();
     const first = await client.openConversation("c").sendMessage("Hi");
-    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", retryAt: expect.any(String) });
+    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", endedBy: "transport", retryAt: expect.any(String) });
     const wait = Date.parse((first as { retryAt: string }).retryAt) - before;
     expect([wait >= 30_000, wait <= 31_000]).toEqual([true, true]);
     expect(await client.openConversation("c").sendMessage("Again")).toEqual(first);

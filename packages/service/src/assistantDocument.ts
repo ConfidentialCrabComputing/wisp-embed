@@ -7,6 +7,7 @@ import { isUnique, nameSchema, storedText } from "./fieldSchemas.js";
 import { compiles, isJSONSchema, patternBudget, unsupportedSchemaFeatures } from "./jsonSchema.js";
 import type { PatternBudget } from "./jsonSchema.js";
 import { imagesWithinBudget } from "./imageCheck.js";
+import { maxReadsPerOrganization } from "./documentQueue.js";
 
 const maxTemplateBytes = 32 * 1024;
 const variableName = "[a-z][A-Za-z0-9]{0,63}";
@@ -92,6 +93,10 @@ export type ClientTool = z.output<typeof clientToolSchema>;
 
 const maxAssistantTokens = 1_000_000_000_000;
 
+export const maxAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
+
+export const maxDictationSecondsPerDay = 86_400;
+
 const limitsSchema = z.strictObject({
   tokensPerEndUserPerDay: z.int().min(1).max(1_000_000_000),
   concurrentTurnsPerEndUser: z.int().min(1).max(100),
@@ -110,14 +115,23 @@ const limitsSchema = z.strictObject({
     .max(maxDocumentBytesCeiling)
     .default(10 * 1024 * 1024),
   documentsPerMessage: z.int().min(0).max(maxDocumentsPerMessageCeiling).default(5),
+  attachmentBytesPerDay: z.int().min(1).max(maxAttachmentBytesPerDay).optional(),
+  concurrentDocumentReads: z.int().min(1).max(maxReadsPerOrganization - 1).optional(),
+  dictationSecondsPerDay: z.int().min(1).max(maxDictationSecondsPerDay).optional(),
 });
 
 export type AssistantLimits = z.output<typeof limitsSchema>;
+
+const accessSchema = z.enum(["endUser", "browserKey", "noBackend"]);
+
+export type AccessMode = z.output<typeof accessSchema>;
 
 const assistantDocumentSchema = z.strictObject({
   name: nameSchema,
   prompt: promptSchema,
   model: z.string().min(1).optional(),
+  access: accessSchema.optional(),
+  publicAccess: z.boolean().optional(),
   limits: limitsSchema,
   retentionMinutes: z.int().min(minimumRetentionMinutes).max(5_256_000),
   allowedOrigins: z
@@ -136,9 +150,66 @@ const assistantDocumentSchema = z.strictObject({
 
 const realtimeWithoutDictation = "Realtime dictation needs dictation on";
 
-export const storedDocumentSchema = assistantDocumentSchema.required({ model: true }).refine((document) => document.dictation || !document.realtimeDictation, { message: realtimeWithoutDictation, path: ["realtimeDictation"] });
+export const storedDocumentSchema = assistantDocumentSchema
+  .extend({ access: accessSchema.default("endUser") })
+  .required({ model: true })
+  .refine((document) => document.dictation || !document.realtimeDictation, { message: realtimeWithoutDictation, path: ["realtimeDictation"] });
 
 export type AssistantDocument = z.output<typeof storedDocumentSchema>;
+
+export type DocumentInput = Omit<AssistantDocument, "access"> & { access?: AccessMode };
+
+export interface DocumentIssue {
+  path: (string | number)[];
+  message: string;
+}
+
+const noBackend = "An Assistant without a backend";
+export const publicAccessWithBackend: DocumentIssue = { path: ["publicAccess"], message: "publicAccess is set only on an Assistant without a backend" };
+
+/*
+ * The rules of the access mode. An Assistant without a backend has no
+ * Organization backend to limit spending, fill Prompt Variables or vouch
+ * for uploads, so it needs all three Assistant budgets, at least one allowed
+ * origin and an explicit public access switch, and keeps Prompt Variables
+ * off. It takes images or documents only under a daily attachment budget,
+ * documents only under a cap on concurrent reads, and dictation only under a
+ * daily allowance of seconds.
+ */
+export function accessIssues(document: Pick<AssistantDocument, "access" | "publicAccess" | "limits" | "allowedOrigins" | "prompt" | "dictation">): DocumentIssue[] {
+  if (document.access !== "noBackend") {
+    if (document.publicAccess === undefined) {
+      return [];
+    }
+    return [publicAccessWithBackend];
+  }
+  const issues: DocumentIssue[] = [];
+  if (document.publicAccess === undefined) {
+    issues.push({ path: ["publicAccess"], message: `${noBackend} needs publicAccess, true or false` });
+  }
+  for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
+    if (document.limits[cap] === undefined) {
+      issues.push({ path: ["limits", cap], message: `${noBackend} needs limits.${cap}` });
+    }
+  }
+  if (document.allowedOrigins.length === 0) {
+    issues.push({ path: ["allowedOrigins"], message: `${noBackend} needs at least one allowed origin` });
+  }
+  if (document.prompt.variables.length > 0) {
+    issues.push({ path: ["prompt", "variables"], message: `${noBackend} has no Prompt Variables, since no backend fills them` });
+  }
+  if (document.dictation && document.limits.dictationSecondsPerDay === undefined) {
+    issues.push({ path: ["limits", "dictationSecondsPerDay"], message: `${noBackend} needs limits.dictationSecondsPerDay to take dictation; for text only, turn dictation off` });
+  }
+  const { imagesPerMessage, documentsPerMessage, attachmentBytesPerDay, concurrentDocumentReads } = document.limits;
+  if ((imagesPerMessage > 0 || documentsPerMessage > 0) && attachmentBytesPerDay === undefined) {
+    issues.push({ path: ["limits", "attachmentBytesPerDay"], message: `${noBackend} needs limits.attachmentBytesPerDay to take images or documents; for text only, set limits.imagesPerMessage and limits.documentsPerMessage to 0` });
+  }
+  if (documentsPerMessage > 0 && concurrentDocumentReads === undefined) {
+    issues.push({ path: ["limits", "concurrentDocumentReads"], message: `${noBackend} needs limits.concurrentDocumentReads to take documents; without documents, set limits.documentsPerMessage to 0` });
+  }
+  return issues;
+}
 
 export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "replace") {
   return assistantDocumentSchema
@@ -163,6 +234,11 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
           context.addIssue({ code: "custom", message, path: ["clientTools", index, "parameters"] });
         }
       });
+      if (purpose === "create") {
+        for (const issue of accessIssues({ ...document, access: document.access ?? "endUser" })) {
+          context.addIssue({ code: "custom", ...issue });
+        }
+      }
     })
-    .transform((document): AssistantDocument => ({ ...document, model: document.model ?? catalogue.defaultModelID }));
+    .transform((document): DocumentInput => ({ ...document, model: document.model ?? catalogue.defaultModelID }));
 }

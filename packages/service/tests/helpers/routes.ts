@@ -8,6 +8,7 @@ import { createRealtimeMemory } from "../../src/realtimeMemory.js";
 import { createKeyring } from "../../src/rootKey.js";
 import { operatorToken } from "./api.js";
 import { fixtureCatalogue } from "./catalogueFixture.js";
+import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 
 export function unusedRealtime(): RealtimeDictations {
   return createRealtimeDictations({
@@ -17,6 +18,8 @@ export function unusedRealtime(): RealtimeDictations {
     corrections: { correct: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(0, onEvict),
     takeStart: () => undefined,
+    takePublicStart: () => undefined,
+    takePublicClip: () => undefined,
   });
 }
 
@@ -31,6 +34,7 @@ export async function routeInventory(): Promise<string[]> {
     keyring: createKeyring(randomBytes(32)),
     enrollmentBindingKey: randomBytes(32),
     catalogue: fixtureCatalogue(),
+    browserTokenIssuance: defaultBrowserTokenIssuance,
     proxy,
     turnMaxMs: 1000,
     knowledgeIndexer: { enqueue: () => undefined },

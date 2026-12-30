@@ -53,7 +53,9 @@ function Chat(props: Pick<PanelProps, "confirmTask" | "createTask">) {
 
   useConversationClientTool("createTask", async (args, { signal }) => {
     const task = taskDraftOf(args);
-    if (!(await props.confirmTask(task, signal))) {
+    const accepted = await props.confirmTask(task, signal);
+    signal.throwIfAborted();
+    if (!accepted) {
       throw new ToolDeclined();
     }
     return props.createTask(task, signal);

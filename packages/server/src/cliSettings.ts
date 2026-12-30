@@ -20,17 +20,42 @@ export interface Settings {
   privateKeyFile: string;
 }
 
-export function readSettings(
+export interface Connection {
+  directory: string;
+  organizationID: string | boolean | undefined;
+  serviceURL: string;
+  verification: "off" | undefined;
+  fetch: typeof fetch | undefined;
+}
+
+export function readConnection(
   values: CLIValues,
   output: CLIOutput,
-): Settings {
+): Connection {
   const directory = String(values.directory ?? ".wisp-embed");
   const configFile = join(directory, "organization.json");
   let config: { organizationID?: string; serviceURL?: string } = {};
   if (existsSync(configFile)) {
     config = JSON.parse(readFileSync(configFile, "utf8")) as typeof config;
   }
-  const organizationID = values.organization ?? config.organizationID;
+  let verification: "off" | undefined;
+  if (values.verification === "off") {
+    verification = "off";
+  }
+  return {
+    directory,
+    organizationID: values.organization ?? config.organizationID,
+    serviceURL: String(values.service ?? config.serviceURL ?? defaultServiceURL),
+    verification,
+    fetch: output.fetch,
+  };
+}
+
+export function readSettings(
+  values: CLIValues,
+  output: CLIOutput,
+): Settings {
+  const { directory, organizationID, serviceURL, verification, fetch } = readConnection(values, output);
   if (typeof organizationID !== "string") {
     throw new Error(
       "Give the Organization ID with --organization, or put it in organization.json",
@@ -39,20 +64,14 @@ export function readSettings(
   const privateKeyFile = String(
     values["private-key"] ?? join(directory, "enrollment-key.pem"),
   );
-  let verification: "off" | undefined;
-  if (values.verification === "off") {
-    verification = "off";
-  }
   return {
     directory,
     privateKeyFile,
     connection: {
-      serviceURL: String(
-        values.service ?? config.serviceURL ?? defaultServiceURL,
-      ),
+      serviceURL,
       organizationID,
       verification,
-      fetch: output.fetch,
+      fetch,
     },
   };
 }

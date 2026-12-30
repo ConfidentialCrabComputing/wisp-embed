@@ -51,6 +51,9 @@ export function registerSessionTokenRoutes(
     if (!assistant) {
       return http.fail(context, 404, "assistantNotFound");
     }
+    if (assistant.document.access === "noBackend") {
+      return http.fail(context, 409, "noBackendAssistant");
+    }
     const declared = new Set(assistant.document.prompt.variables);
     if (Object.keys(request.promptVariables).some((name) => !declared.has(name))) {
       return http.invalid(context, [{ path: "promptVariables", message: "A variable is not declared by the Assistant's template" }]);
@@ -58,7 +61,10 @@ export function registerSessionTokenRoutes(
     if (request.usageGroupID === undefined && (await readUsageGroupPolicy(pool, principal.organizationID)).required) {
       return http.invalid(context, [{ path: "usageGroupID", message: "This Organization requires a usage group on each Session Token" }]);
     }
-    const subject = { organizationID: principal.organizationID, assistantID: assistant.assistantID, endUserID: request.endUserID, usageGroupID: request.usageGroupID, promptVariables: request.promptVariables };
+    const subject: Parameters<typeof sealSessionToken>[1] = { organizationID: principal.organizationID, assistantID: assistant.assistantID, endUserID: request.endUserID, usageGroupID: request.usageGroupID, promptVariables: request.promptVariables };
+    if (assistant.document.access === "browserKey") {
+      subject.keyBound = true;
+    }
     const minted = sealSessionToken(sessionTokenKey, subject, Math.floor(Date.now() / 1000));
     return http.reply(context, 201, { token: minted.token, expiresAt: minted.expiresAt.toISOString(), expiresIn: minted.expiresIn });
   });

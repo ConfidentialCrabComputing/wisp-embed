@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { documentSchemaFor, storedDocumentSchema } from "../src/assistantDocument.js";
+import { accessIssues, documentSchemaFor, storedDocumentSchema } from "../src/assistantDocument.js";
 import { unsupportedSchemaFeatures } from "../src/jsonSchema.js";
-import { testDocument } from "./helpers/api.js";
+import { publicDocument, testDocument } from "./helpers/api.js";
 import { fixtureCatalogue } from "./helpers/catalogueFixture.js";
 
 const catalogue = fixtureCatalogue();
@@ -19,6 +19,72 @@ function issuesOf(document: Record<string, unknown>): string[] {
 function withPrompt(template: string, variables: string[]): Record<string, unknown> {
   return testDocument({ prompt: { template, variables } });
 }
+
+describe("the access mode", () => {
+  it("reads a stored document without one as endUser, and leaves it out of a new document for the route to fill", () => {
+    const stored = { ...testDocument(), model: catalogue.defaultModelID };
+    expect(storedDocumentSchema.parse(stored).access).toBe("endUser");
+    expect(storedDocumentSchema.parse({ ...publicDocument(), model: catalogue.defaultModelID })).toMatchObject({ access: "noBackend", publicAccess: true });
+    expect("access" in schema.parse(testDocument())).toBe(false);
+  });
+
+  it("accepts a complete Assistant without a backend and names every rule a bare one breaks", () => {
+    expect(issuesOf(publicDocument())).toEqual([]);
+    expect(issuesOf(testDocument({ access: "noBackend", dictation: true, allowedOrigins: [] })).map((issue) => issue.split(":")[0])).toEqual([
+      "publicAccess",
+      "limits.tokensPerDay",
+      "limits.tokensPerMonth",
+      "limits.concurrentTurns",
+      "allowedOrigins",
+      "prompt.variables",
+      "limits.dictationSecondsPerDay",
+      "limits.attachmentBytesPerDay",
+      "limits.concurrentDocumentReads",
+    ]);
+    expect(issuesOf(publicDocument({ publicAccess: false }))).toEqual([]);
+  });
+
+  it("takes images or documents without a backend only under a daily attachment budget, and documents only under a cap on concurrent reads", () => {
+    const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20 };
+    const withLimits = (limits: Record<string, number>) => issuesOf(publicDocument({ limits: { ...caps, ...limits } }));
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0 })).toEqual(["limits.attachmentBytesPerDay: An Assistant without a backend needs limits.attachmentBytesPerDay to take images or documents; for text only, set limits.imagesPerMessage and limits.documentsPerMessage to 0"]);
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 })).toEqual([]);
+    expect(withLimits({ imagesPerMessage: 0, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000 })).toEqual(["limits.concurrentDocumentReads: An Assistant without a backend needs limits.concurrentDocumentReads to take documents; without documents, set limits.documentsPerMessage to 0"]);
+    expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 })).toEqual([]);
+  });
+
+  it("takes dictation without a backend only under a daily allowance of seconds, bounded, and keeps it optional with a backend", () => {
+    const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20, imagesPerMessage: 0, documentsPerMessage: 0 };
+    expect(issuesOf(publicDocument({ dictation: true, realtimeDictation: true }))).toEqual(["limits.dictationSecondsPerDay: An Assistant without a backend needs limits.dictationSecondsPerDay to take dictation; for text only, turn dictation off"]);
+    expect(issuesOf(publicDocument({ dictation: true, realtimeDictation: true, limits: { ...caps, dictationSecondsPerDay: 600 } }))).toEqual([]);
+    expect(issuesOf(publicDocument({ limits: { ...caps, dictationSecondsPerDay: 86_401 } })).map((issue) => issue.split(":")[0])).toEqual(["limits.dictationSecondsPerDay"]);
+    expect(issuesOf(testDocument({ dictation: true }))).toEqual([]);
+  });
+
+  it("bounds the attachment limits, and keeps them optional with a backend", () => {
+    const limits = (extra: Record<string, number>) => ({ tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, ...extra });
+    expect(issuesOf(testDocument({ limits: limits({}) }))).toEqual([]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3, concurrentDocumentReads: 5 }) }))).toEqual([]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 10 * 1024 ** 3 + 1, concurrentDocumentReads: 6 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
+    expect(issuesOf(testDocument({ limits: limits({ attachmentBytesPerDay: 0, concurrentDocumentReads: 0 }) })).map((issue) => issue.split(":")[0])).toEqual(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"]);
+  });
+
+  it("keeps publicAccess to Assistants without a backend", () => {
+    expect(issuesOf(testDocument({ publicAccess: false }))).toEqual(["publicAccess: publicAccess is set only on an Assistant without a backend"]);
+    expect(accessIssues({ ...storedDocumentSchema.parse({ ...testDocument(), model: "fake-model" }), publicAccess: true })).toHaveLength(1);
+  });
+
+  it("gives an Assistant with a backend and a Browser Key the rules of a backend: Prompt Variables and no public access switch", () => {
+    expect(issuesOf(testDocument({ access: "browserKey" }))).toEqual([]);
+    expect(issuesOf(testDocument({ access: "browserKey", publicAccess: true }))).toEqual(["publicAccess: publicAccess is set only on an Assistant without a backend"]);
+    expect(storedDocumentSchema.parse({ ...testDocument({ access: "browserKey" }), model: "fake-model" }).access).toBe("browserKey");
+  });
+
+  it("leaves the rules of a replacement to the route, which knows the stored mode", () => {
+    expect(replaceSchema.safeParse(testDocument({ access: "noBackend" })).success).toBe(true);
+    expect(replaceSchema.safeParse(testDocument({ access: "wallet" })).success).toBe(false);
+  });
+});
 
 describe("the Assistant document", () => {
   it("accepts a complete document and fills the image limits and the Client Tools with their defaults", () => {

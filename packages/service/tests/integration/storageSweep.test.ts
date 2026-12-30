@@ -179,7 +179,7 @@ describe("what PostgreSQL holds", () => {
     );
     const empty = Buffer.alloc(0);
     const { title, hash, content } = rows[0] ?? { title: empty, hash: empty, content: empty };
-    const storedRow = { organizationID: organization.organizationID, assistantID, conversationID: conversation.conversationID, sequence: 1, endUserHash: hash };
+    const storedRow = { organizationID: organization.organizationID, assistantID, conversationID: conversation.conversationID, sequence: 1, endUserHash: hash, browserKeyDigest: null, holderHash: hash };
     const under = (root: Buffer) => ({ ...storedRow, endUserKey: createKeyring(root).endUserKey(storedRow.organizationID, hash) });
     expect(openEntry(under(rootKey), content).content).toEqual({ kind: "endUserMessage", text: "Remember this" });
     expect(() => openEntry(under(otherRoot), content)).toThrow(StoredDataIntegrityError);

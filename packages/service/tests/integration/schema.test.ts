@@ -95,6 +95,7 @@ describe("the database schema", () => {
       "conversation_entries",
       "conversation_images",
       "conversations",
+      "dictation_usage",
       "enrollment_requests",
       "knowledge_files",
       "organization_passkeys",

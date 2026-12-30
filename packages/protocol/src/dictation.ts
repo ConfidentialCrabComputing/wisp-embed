@@ -12,7 +12,7 @@ export const clipMediaTypes = ["audio/webm", "audio/mp4"] as const;
 
 export type ClipMediaType = (typeof clipMediaTypes)[number];
 
-export const dictationRefusals = ["dictationOff", "invalidClip", "clipTooLong", "dictationInProgress", "busy", "dictationUnavailable"] as const;
+export const dictationRefusals = ["dictationOff", "invalidClip", "clipTooLong", "dictationInProgress", "busy", "dictationUnavailable", "dictationBudgetExhausted", "dictationExceedsAssistantBudget"] as const;
 
 export type DictationRefusal = (typeof dictationRefusals)[number];
 
@@ -46,4 +46,18 @@ export function dictationPath(assistantID: string, replaces?: string): string {
     return path;
   }
   return `${path}?replaces=${encodeURIComponent(replaces)}`;
+}
+
+const statedRetrySchema = z.object({ retryAt: z.string() });
+
+export function budgetRetryAt(body: unknown, header: string | null, arrivedAt: number): string | undefined {
+  const stated = Date.parse(statedRetrySchema.safeParse(body).data?.retryAt ?? "");
+  if (!Number.isNaN(stated)) {
+    return new Date(stated).toISOString();
+  }
+  const seconds = dictationRetrySeconds(header, arrivedAt);
+  if (seconds === undefined) {
+    return undefined;
+  }
+  return new Date(arrivedAt + seconds * 1000).toISOString();
 }

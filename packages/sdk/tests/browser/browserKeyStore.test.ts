@@ -348,7 +348,7 @@ describe("the IndexedDB key store", () => {
 
   it("gives each local scope its own stored key back after a reload, A then B then A, and stores no scope in the clear", async () => {
     const assistant = crypto.randomUUID();
-    const scopes = ["0xaaaa", "0xbbbb", "0xaaaa"];
+    const scopes = ["eip155:1:0xScopeMarkerA", "eip155:1:0xScopeMarkerB", "eip155:1:0xScopeMarkerA"];
     const keys: (string | undefined)[] = [];
     for (const scope of scopes) {
       keys.push(await provenBy(createBrowserKeyAccess("http://127.0.0.1:8787", assistant, createIndexedDBKeyStore(), undefined, scope), assistant));
@@ -367,7 +367,7 @@ describe("the IndexedDB key store", () => {
     expect(keys[2]).toBe(keys[0]);
     expect(keys[1]).not.toBe(keys[0]);
     expect(slots).toHaveLength(2);
-    expect(slots.join()).not.toMatch(/aaaa|bbbb/);
+    expect(slots.join()).not.toMatch(/ScopeMarker/);
   });
 
   it("flushes a kept key to disk before the keep ends", async () => {

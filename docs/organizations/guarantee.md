@@ -74,6 +74,7 @@ In the clear, because listing, limits, retention and billing need them:
 | `usage_group_limits` | Organization ID, usage group hash, monthly token limit |
 | `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, usage group hash, reserved tokens, expiry |
 | `attachment_usage` | Organization and Assistant IDs, UTC day, and the bytes of the document uploads and message images the Assistant took that day, only for an Assistant with a daily attachment budget (deleted after yesterday, see below) |
+| `dictation_usage` | Organization and Assistant IDs, UTC day, a random ID for each clip or realtime dictation, and the whole seconds of audio it held or used that day, only for an Assistant with a daily allowance of dictation seconds (deleted after yesterday, see below) |
 | `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
 | `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
@@ -92,7 +93,8 @@ Never stored at all: End User IDs, usage group IDs, Session Tokens, dictated aud
 - **The Organization's backend** finds a named End User's Conversations (IDs, dates and message counts only) and deletes some or all of them at once (`POST /v1/assistants/{assistantID}/end-user-conversations/search` and `/delete`, under an API key). Deleting an Assistant deletes its Conversations and Knowledge Base files.
 - **Backups** are kept 7 days and no longer: a deleted Conversation is gone from the live database at once and from every backup within 7 days.
 - **Attachment budget.** `attachment_usage` keeps one row per Assistant and UTC day with a daily attachment budget. The sweep deletes the days before yesterday, so a row lives at most about two days, also after its Assistant is deleted.
-- **Kept after deletion:** the usage ledger rows (no content, no Conversation ID), for billing, and the attachment bytes of an Assistant's last two days, until the sweep.
+- **Dictation allowance.** `dictation_usage` keeps one row per clip or realtime dictation and UTC day of an Assistant with a daily allowance of dictation seconds. The sweep deletes the days before yesterday, so a row lives at most about two days, also after its Assistant is deleted.
+- **Kept after deletion:** the usage ledger rows (no content, no Conversation ID), for billing, and the attachment bytes and dictation seconds of an Assistant's last two days, until the sweep.
 
 ## Logs, metrics and traces
 

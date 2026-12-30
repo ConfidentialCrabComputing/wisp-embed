@@ -31,6 +31,9 @@ export function registerCapabilitiesRoute(app: Hono<Environment>, http: Http, de
     if (limits.attachmentBytesPerDay !== undefined) {
       body.maxAttachmentBytesPerDay = limits.attachmentBytesPerDay;
     }
+    if (dictation && limits.dictationSecondsPerDay !== undefined) {
+      body.maxDictationSecondsPerDay = limits.dictationSecondsPerDay;
+    }
     if (dictation && realtimeDictation) {
       body.realtimeDictation = true;
       body.realtimeLanguages = [...realtimeLanguages];

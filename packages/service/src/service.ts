@@ -87,7 +87,7 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
   const knowledgeRetriever = createKnowledgeRetriever(createKnowledgeCache(knowledgePool, keyring, embedder.model, config.knowledgeCacheBytes), embedder, config.knowledgeMinScore);
   const proxy = { proxyURL: config.proxyURL, stallTimeoutMs: config.stallTimeoutMs, authorization: `Bearer ${config.proxyServiceCredential}`, cacheKeySecret: deriveKey(rootKey, cacheKeyPurpose), assertProxyAttested: proxyAttestation.assertProxyAttested };
   const ledgerConnections = createLedgerConnections(config.databaseURL, ledgerPoolSize);
-  const startLimits = createStartLimits(defaultStartRates);
+  const startLimits = createStartLimits(config.dictationStartRates ?? defaultStartRates);
   const realtime = createRealtimeDictations({
     proxy: { ...proxy, liveStreamTrusted: proxyAttestation.liveStreamTrusted },
     model: config.realtimeTranscription,
@@ -95,6 +95,8 @@ export async function startService(config: ServiceConfig, log: ServiceLogSink = 
     corrections: createLedgerCorrections(ledgerConnections, log),
     memory: (onEvict) => createRealtimeMemory(machineMemory(), onEvict),
     takeStart: startLimits.take,
+    takePublicStart: startLimits.takePublic,
+    takePublicClip: startLimits.takePublicClip,
   });
   const documentReaders = machineReadingConcurrency();
   const innerApp = createApp({

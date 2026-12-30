@@ -24,6 +24,7 @@ export interface AssistantDocument {
     documentsPerMessage?: number;
     attachmentBytesPerDay?: number;
     concurrentDocumentReads?: number;
+    dictationSecondsPerDay?: number;
   };
   retentionMinutes: number;
   allowedOrigins: string[];
@@ -83,6 +84,7 @@ export interface Draft {
   documentsPerMessage: string;
   attachmentBytesPerDay: string;
   concurrentDocumentReads: string;
+  dictationSecondsPerDay: string;
   retentionMinutes: string;
   allowedOrigins: string;
   dictation: boolean;
@@ -103,6 +105,7 @@ export const maximumAssistantTokens = 1_000_000_000_000;
 export const maximumAssistantTurns = 10_000;
 export const maximumAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
 export const maximumConcurrentDocumentReads = 5;
+export const maximumDictationSecondsPerDay = 86_400;
 
 const slotPattern = /(?<!\{)\{\{([a-z][A-Za-z0-9]{0,63})\}\}(?!\})/g;
 
@@ -131,6 +134,7 @@ export function emptyDraft(model: string): Draft {
     documentsPerMessage: String(defaultDocumentsPerMessage),
     attachmentBytesPerDay: "",
     concurrentDocumentReads: "",
+    dictationSecondsPerDay: "",
     retentionMinutes: "60",
     allowedOrigins: "",
     dictation: false,
@@ -195,6 +199,7 @@ export function toDraft(document: AssistantDocument): Draft {
     ),
     attachmentBytesPerDay: optionalText(document.limits.attachmentBytesPerDay),
     concurrentDocumentReads: optionalText(document.limits.concurrentDocumentReads),
+    dictationSecondsPerDay: optionalText(document.limits.dictationSecondsPerDay),
     retentionMinutes: String(document.retentionMinutes),
     allowedOrigins: document.allowedOrigins.join("\n"),
     dictation: document.dictation,
@@ -285,9 +290,10 @@ const withoutBackend = "An Assistant without a backend";
 /*
  * Applies the rules of an Assistant without a backend, which has no backend
  * to fill Prompt Variables or vouch for uploads and dictation: it needs the
- * three Assistant budgets and an allowed origin, and keeps dictation off. It
- * keeps images and documents off until the daily attachment budget is set,
- * and then needs the cap on concurrent reads to take documents.
+ * three Assistant budgets and an allowed origin. It keeps dictation off until
+ * the daily allowance of dictation seconds is set, images and documents off
+ * until the daily attachment budget is set, and then needs the cap on
+ * concurrent reads to take documents.
  */
 function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void {
   for (const cap of ["tokensPerDay", "tokensPerMonth", "concurrentTurns"] as const) {
@@ -302,8 +308,10 @@ function applyNoBackend(document: AssistantDocument, errors: FieldErrors): void 
     const named = document.prompt.variables.map((name) => `{{${name}}}`).join(", ");
     errors.template ??= `${withoutBackend} has no Prompt Variables, since no backend fills them: remove ${named}.`;
   }
-  document.dictation = false;
-  delete document.realtimeDictation;
+  if (document.limits.dictationSecondsPerDay === undefined) {
+    document.dictation = false;
+    delete document.realtimeDictation;
+  }
   if (document.limits.attachmentBytesPerDay === undefined) {
     document.limits.imagesPerMessage = 0;
     document.limits.documentsPerMessage = 0;
@@ -435,6 +443,12 @@ export function toDocument(draft: Draft): {
       "concurrentDocumentReads",
       errors,
       maximumConcurrentDocumentReads,
+    ),
+    dictationSecondsPerDay: optionalInteger(
+      draft.dictationSecondsPerDay,
+      "dictationSecondsPerDay",
+      errors,
+      maximumDictationSecondsPerDay,
     ),
     concurrentTurns: optionalInteger(
       draft.concurrentTurns,

@@ -19,6 +19,8 @@ export function unusedRealtime(): RealtimeDictations {
     corrections: { correct: () => Promise.resolve() },
     memory: (onEvict) => createRealtimeMemory(0, onEvict),
     takeStart: () => undefined,
+    takePublicStart: () => undefined,
+    takePublicClip: () => undefined,
   });
 }
 

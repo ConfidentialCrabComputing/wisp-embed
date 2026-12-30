@@ -119,6 +119,11 @@ describe("an Assistant without a backend in the Console", () => {
     expect(field("Images per message").disabled).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "No backend: a static site" }));
     expect(field("Concurrent document reads").placeholder).toBe("Needed for documents");
+    expect(field("Dictation seconds per day").placeholder).toBe("Needed for dictation");
+    change("Dictation seconds per day", "600");
+    expect(field("Enable dictation").disabled).toBe(false);
+    change("Dictation seconds per day", "");
+    expect(field("Enable dictation").disabled).toBe(true);
     change("Attachment bytes per day", "5000");
     expect([field("Images per message").value, field("Documents per message").value]).toEqual(["0", "0"]);
     change("Images per message", "3");

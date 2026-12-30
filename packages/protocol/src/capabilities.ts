@@ -19,6 +19,7 @@ export const capabilitiesSchema = z.object({
     })
     .optional(),
   maxAttachmentBytesPerDay: z.int().positive().optional(),
+  maxDictationSecondsPerDay: z.int().positive().optional(),
   dictation: z.boolean(),
   realtimeDictation: z.boolean().optional(),
   realtimeLanguages: realtimeLanguagesSchema.optional(),

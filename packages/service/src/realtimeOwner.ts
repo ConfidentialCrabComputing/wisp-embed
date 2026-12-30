@@ -3,12 +3,15 @@ import type { RealtimeEvents } from "./realtimeEvents.js";
 import type { RealtimeStream } from "./realtimeStream.js";
 import type { UsageScope } from "./usageLedger.js";
 
-export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number };
+export type StartAnswer = { kind: "accepted"; acceptanceID: string } | { kind: "refused"; refusal: RealtimeRefusal; retryAfterSeconds?: number; retryAt?: string };
 
 export interface AssistantSwitches {
   dictation: boolean;
   realtimeDictation: boolean;
   allowedOrigins: readonly string[];
+  limits: { dictationSecondsPerDay?: number };
+  access?: string;
+  publicAccess?: boolean;
 }
 
 export interface AssistantVersion {
@@ -19,6 +22,7 @@ export interface AssistantVersion {
 export interface RealtimeAccess {
   origins: readonly string[];
   assistantUpdatedAt: string;
+  dictationSecondsPerDay: number | undefined;
 }
 
 export interface RealtimeStartRequest {
@@ -29,6 +33,7 @@ export interface RealtimeStartRequest {
   assistant: AssistantVersion;
   currentAssistant: () => Promise<AssistantVersion | undefined>;
   clerkOrganizationID: () => Promise<string | undefined>;
+  secondsLeft: (limit: number) => Promise<{ left: number; retryAt: string }>;
 }
 
 export interface RealtimeOwner {
@@ -46,7 +51,7 @@ export interface LiveCall {
 export type RealtimeEntry =
   | ({ state: "opening"; acceptanceID: string; place: string; abort: AbortController; answer: Promise<StartAnswer> } & RealtimeAccess)
   | ({ state: "live"; acceptanceID: string; place: string; stream: RealtimeStream } & RealtimeAccess)
-  | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number } & RealtimeAccess);
+  | ({ state: "ended"; acceptanceID: string | undefined; place: string; events: RealtimeEvents | undefined; expiresAt: number; refusal?: Extract<StartAnswer, { kind: "refused" }> } & RealtimeAccess);
 
 export function ownerOf(scope: UsageScope, dictationID: string): RealtimeOwner {
   const endUser = scope.endUserHash.toString("hex");

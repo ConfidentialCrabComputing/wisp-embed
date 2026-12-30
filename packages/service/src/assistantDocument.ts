@@ -95,6 +95,8 @@ const maxAssistantTokens = 1_000_000_000_000;
 
 export const maxAttachmentBytesPerDay = 10 * 1024 * 1024 * 1024;
 
+export const maxDictationSecondsPerDay = 86_400;
+
 const limitsSchema = z.strictObject({
   tokensPerEndUserPerDay: z.int().min(1).max(1_000_000_000),
   concurrentTurnsPerEndUser: z.int().min(1).max(100),
@@ -115,6 +117,7 @@ const limitsSchema = z.strictObject({
   documentsPerMessage: z.int().min(0).max(maxDocumentsPerMessageCeiling).default(5),
   attachmentBytesPerDay: z.int().min(1).max(maxAttachmentBytesPerDay).optional(),
   concurrentDocumentReads: z.int().min(1).max(maxReadsPerOrganization - 1).optional(),
+  dictationSecondsPerDay: z.int().min(1).max(maxDictationSecondsPerDay).optional(),
 });
 
 export type AssistantLimits = z.output<typeof limitsSchema>;
@@ -169,8 +172,9 @@ export const publicAccessWithBackend: DocumentIssue = { path: ["publicAccess"], 
  * Organization backend to limit spending, fill Prompt Variables or vouch
  * for uploads, so it needs all three Assistant budgets, at least one allowed
  * origin and an explicit public access switch, and keeps Prompt Variables
- * and dictation off. It takes images or documents only under a daily
- * attachment budget, and documents only under a cap on concurrent reads.
+ * off. It takes images or documents only under a daily attachment budget,
+ * documents only under a cap on concurrent reads, and dictation only under a
+ * daily allowance of seconds.
  */
 export function accessIssues(document: Pick<AssistantDocument, "access" | "publicAccess" | "limits" | "allowedOrigins" | "prompt" | "dictation">): DocumentIssue[] {
   if (document.access === "endUser") {
@@ -194,8 +198,8 @@ export function accessIssues(document: Pick<AssistantDocument, "access" | "publi
   if (document.prompt.variables.length > 0) {
     issues.push({ path: ["prompt", "variables"], message: `${noBackend} has no Prompt Variables, since no backend fills them` });
   }
-  if (document.dictation) {
-    issues.push({ path: ["dictation"], message: `${noBackend} keeps dictation off` });
+  if (document.dictation && document.limits.dictationSecondsPerDay === undefined) {
+    issues.push({ path: ["limits", "dictationSecondsPerDay"], message: `${noBackend} needs limits.dictationSecondsPerDay to take dictation; for text only, turn dictation off` });
   }
   const { imagesPerMessage, documentsPerMessage, attachmentBytesPerDay, concurrentDocumentReads } = document.limits;
   if ((imagesPerMessage > 0 || documentsPerMessage > 0) && attachmentBytesPerDay === undefined) {

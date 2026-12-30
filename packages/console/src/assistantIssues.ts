@@ -17,6 +17,7 @@ const draftFields: Record<string, string> = {
   "limits.documentsPerMessage": "documentsPerMessage",
   "limits.attachmentBytesPerDay": "attachmentBytesPerDay",
   "limits.concurrentDocumentReads": "concurrentDocumentReads",
+  "limits.dictationSecondsPerDay": "dictationSecondsPerDay",
   retentionMinutes: "retentionMinutes",
   dictation: "dictation",
   realtimeDictation: "realtimeDictation",

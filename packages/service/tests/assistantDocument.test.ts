@@ -38,7 +38,7 @@ describe("the access mode", () => {
       "limits.concurrentTurns",
       "allowedOrigins",
       "prompt.variables",
-      "dictation",
+      "limits.dictationSecondsPerDay",
       "limits.attachmentBytesPerDay",
       "limits.concurrentDocumentReads",
     ]);
@@ -52,6 +52,14 @@ describe("the access mode", () => {
     expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 })).toEqual([]);
     expect(withLimits({ imagesPerMessage: 0, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000 })).toEqual(["limits.concurrentDocumentReads: An Assistant without a backend needs limits.concurrentDocumentReads to take documents; without documents, set limits.documentsPerMessage to 0"]);
     expect(withLimits({ imagesPerMessage: 2, documentsPerMessage: 2, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 })).toEqual([]);
+  });
+
+  it("takes dictation without a backend only under a daily allowance of seconds, bounded, and keeps it optional with a backend", () => {
+    const caps = { tokensPerEndUserPerDay: 10_000_000, concurrentTurnsPerEndUser: 2, tokensPerDay: 50_000_000, tokensPerMonth: 500_000_000, concurrentTurns: 20, imagesPerMessage: 0, documentsPerMessage: 0 };
+    expect(issuesOf(publicDocument({ dictation: true, realtimeDictation: true }))).toEqual(["limits.dictationSecondsPerDay: An Assistant without a backend needs limits.dictationSecondsPerDay to take dictation; for text only, turn dictation off"]);
+    expect(issuesOf(publicDocument({ dictation: true, realtimeDictation: true, limits: { ...caps, dictationSecondsPerDay: 600 } }))).toEqual([]);
+    expect(issuesOf(publicDocument({ limits: { ...caps, dictationSecondsPerDay: 86_401 } })).map((issue) => issue.split(":")[0])).toEqual(["limits.dictationSecondsPerDay"]);
+    expect(issuesOf(testDocument({ dictation: true }))).toEqual([]);
   });
 
   it("bounds the attachment limits, and keeps them optional with a backend", () => {

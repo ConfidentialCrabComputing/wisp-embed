@@ -297,6 +297,8 @@ With `limits.dictationSecondsPerDay`, the clips and the realtime dictations of t
 | `clipTooLong` | Over 2 minutes |
 | `dictationInProgress` | Another dictation of the same End User, clip or realtime, is running |
 | `busy` | Try again at `retryAt` |
+| `organizationNotLinked` | The Organization is not linked to the Console. See [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line) |
+| `organizationUnavailable` | The service could not check the Organization's Console link. Try again in a moment |
 | `dictationBudgetExhausted` | The Assistant's daily allowance is spent. Dictate again after `retryAt`, the next UTC midnight, or type |
 | `dictationExceedsAssistantBudget` | The clip is longer than the Assistant's whole daily allowance. Record a shorter clip, or type |
 | `invalidClip`, `dictationUnavailable`, `failed` | The clip could not be transcribed. The End User can try again or type. `failed` is also a refusal that the SDK does not know, such as `publicAccessOff`, or the two allowance refusals in an SDK older than 0.5.0 |

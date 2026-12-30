@@ -14,6 +14,7 @@ import type { Outcome } from "./log.js";
 import type { MemberAuthSettings } from "./memberTokens.js";
 import { clerkOrganizationOf } from "./organizations.js";
 import type { RealtimeDictations } from "./realtimeDictations.js";
+import type { OrganizationLink } from "./realtimeOwner.js";
 import { ownerOf } from "./realtimeOwner.js";
 import type { LiveCall } from "./realtimeOwner.js";
 import type { Keyring } from "./rootKey.js";
@@ -36,6 +37,8 @@ const refusalStatus: Record<string, ContentfulStatusCode> = {
   dictationBudgetExhausted: 429,
   realtimeFull: 503,
   dictationUnavailable: 502,
+  organizationNotLinked: 403,
+  organizationUnavailable: 503,
 };
 
 function refuse(http: Http, context: AppContext, refusal: Outcome): Response {
@@ -61,7 +64,9 @@ async function liveCall(http: Http, context: AppContext, dependencies: { session
  * the stop and the event stream, five or more requests a second, are
  * admitted by their Session Token and the dictation they name. The start
  * answers once wisp-proxy has opened the provider's socket, with the same
- * acceptance for a repeated start; any refusal sends the SDK to a clip.
+ * acceptance for a repeated start; any refusal sends the SDK to a clip. An
+ * opening checks the Organization's verified Console link before it calls
+ * wisp-proxy, and a refused link ends it like a refused socket.
  */
 export function registerRealtimeDictationRoutes(
   app: Hono<Environment>,
@@ -89,16 +94,19 @@ export function registerRealtimeDictationRoutes(
     if (!language || !realtimeLanguages.includes(language)) {
       return http.fail(context, 400, "languageNotRealtime");
     }
-    const clerkOrganizationID = async () => {
+    const organizationLink = async (): Promise<OrganizationLink> => {
       const found = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((value) => ({ value })), lookupAttempts, lookupRetryMs);
       if (!found) {
-        throw new Error("The Organization's Clerk organization could not be read");
+        return { kind: "refused", refusal: "organizationUnavailable" };
       }
-      return found.value;
+      if (found.value === undefined) {
+        return { kind: "refused", refusal: "organizationNotLinked" };
+      }
+      return { kind: "linked", clerkOrganizationID: found.value };
     };
     const currentAssistant = () => readAssistant(dependencies.pool, dependencies.keyring, { organizationID: scope.organizationID, assistantIDs: null }, assistant.assistantID);
     const left = (limit: number) => secondsLeft(dependencies.pool, scope.assistantID, limit);
-    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, clerkOrganizationID, secondsLeft: left });
+    const answer = await realtime.start({ scope, dictationID, language, roomBytes: body.roomBytes, assistant, currentAssistant, organizationLink, secondsLeft: left });
     if (answer.kind === "accepted") {
       return http.reply(context, 200, { acceptanceID: answer.acceptanceID });
     }

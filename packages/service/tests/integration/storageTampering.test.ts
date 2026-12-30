@@ -14,7 +14,7 @@ import type { FakeProxy } from "../helpers/fakeProxy.js";
 import { withMessageID } from "../helpers/messageIDs.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { fixtureCatalogue } from "../helpers/catalogueFixture.js";
-import { modelRequests, rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
+import { linkClerkOrganization, modelRequests, rootKey, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
 
 const fresh = isolatedDatabase("wisp_embed_tampering");
 const refused = [500, { error: "storedDataIntegrity" }];
@@ -39,6 +39,7 @@ let logs: ServiceLogRecord[] = [];
 
 async function party(name: string): Promise<Party> {
   const organization = await createTestOrganization(service.url, name);
+  await linkClerkOrganization(organization.organizationID, undefined, fresh.url);
   const key = organization.apiKey.key;
   const assistantIDs = [(await createTestAssistant(service.url, key)).assistantID, (await createTestAssistant(service.url, key)).assistantID];
   return { organizationID: organization.organizationID, key, assistantIDs };

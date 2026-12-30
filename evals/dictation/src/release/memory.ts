@@ -15,7 +15,8 @@ import { smallUploadBytes } from "../../../../packages/service/src/tunnel.js";
 import { createTestAssistant, createTestOrganization, testDocument } from "../../../../packages/service/tests/helpers/api.js";
 import { startFakeProxy } from "../../../../packages/service/tests/helpers/fakeProxy.js";
 import { mintSessionToken, serviceFetch } from "../../../../packages/service/tests/helpers/sealed.js";
-import { serviceConfig } from "../../../../packages/service/tests/helpers/stack.js";
+import { createOrganizationLinker, serviceConfig } from "../../../../packages/service/tests/helpers/stack.js";
+import type { OrganizationLinker } from "../../../../packages/service/tests/helpers/stack.js";
 import { createHoldingRealtime } from "./holdingRealtime.js";
 import type { HoldingRealtime } from "./holdingRealtime.js";
 import type { ChildMemory } from "./memoryChild.js";
@@ -183,8 +184,9 @@ function send(unit: Unit, path: string, method: string, body?: Uint8Array<ArrayB
   return serviceFetch(`${unit.assistant.serviceURL}${path}`, { method, headers: { authorization: `Bearer ${unit.token}`, "content-type": contentType }, body });
 }
 
-async function createAssistant(serviceURL: string, name: string): Promise<Assistant> {
+async function createAssistant(serviceURL: string, linker: OrganizationLinker, name: string): Promise<Assistant> {
   const organization = await createTestOrganization(serviceURL, name);
+  await linker.link(organization.organizationID);
   const assistant = await createTestAssistant(serviceURL, organization.apiKey.key, testDocument({ dictation: true, realtimeDictation: true }));
   return { serviceURL, assistantID: assistant.assistantID, apiKey: organization.apiKey.key };
 }
@@ -326,9 +328,9 @@ async function calibrate(unit: Unit, holding: HoldingRealtime): Promise<number> 
   return accepted - heldLimitChunks;
 }
 
-async function runRamp(service: MeasuredService, processes: ChildProcess[], holding: HoldingRealtime, repeat: number, ramp: number, absorbed: number, deltaUnits: number): Promise<MemorySample> {
+async function runRamp(service: MeasuredService, linker: OrganizationLinker, processes: ChildProcess[], holding: HoldingRealtime, repeat: number, ramp: number, absorbed: number, deltaUnits: number): Promise<MemorySample> {
   const organizations = organizationsFor(ramp, startsPerUnit, defaultStartRates.organization.burst);
-  const assistants = await Promise.all(Array.from({ length: organizations }, (_, index) => createAssistant(service.url, `memory-${repeat}-${ramp}-${index}`)));
+  const assistants = await Promise.all(Array.from({ length: organizations }, (_, index) => createAssistant(service.url, linker, `memory-${repeat}-${ramp}-${index}`)));
   const units: Unit[] = [];
   await pool(ramp, unitConcurrency, async (index) => {
     units[index] = await unitOf(assistants[index % organizations] as Assistant, `memory-${repeat}-${ramp}-${index}-${randomUUID()}`);
@@ -440,10 +442,11 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
     fake.realtime.handle = holding.handle;
     let service: MeasuredService | undefined;
     const processes: ChildProcess[] = [];
+    const linker = createOrganizationLinker();
     try {
       service = await startMeasuredService(serviceConfig(fake));
       processes.push(...Array.from({ length: drivers }, startDriver));
-      const setup = await createAssistant(service.url, `memory-${repeat}-setup`);
+      const setup = await createAssistant(service.url, linker, `memory-${repeat}-setup`);
       const absorbedRuns: number[] = [];
       for (let run = 0; run < calibrations; run += 1) {
         absorbedRuns.push(await calibrate(await unitOf(setup, `calibration-${repeat}-${run}`), holding));
@@ -454,9 +457,9 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
       }
       absorbedChunksPerRepeat.push(absorbed);
       options.print(`repeat ${repeat}: the sockets absorb ${absorbedRuns.join(", ")} chunks; each live dictation gets ${absorbed + heldChunks}`);
-      await runRamp(service, processes, holding, repeat, 1, absorbed, deltaUnits);
+      await runRamp(service, linker, processes, holding, repeat, 1, absorbed, deltaUnits);
       for (const ramp of rules.ramps) {
-        const sample = await runRamp(service, processes, holding, repeat, ramp, absorbed, deltaUnits);
+        const sample = await runRamp(service, linker, processes, holding, repeat, ramp, absorbed, deltaUnits);
         samples.push(sample);
         options.onSample(sample);
         options.print(`repeat ${repeat} ramp ${ramp}: rss ${sample.memory.rss}, heapUsed ${sample.memory.heapUsed}, external ${sample.memory.external}, hold ${sample.holdSeconds.toFixed(1)} s, complete ${sample.complete}`);
@@ -464,7 +467,11 @@ export async function runMemory(options: MemoryOptions): Promise<{ summary: Memo
     } finally {
       processes.forEach((driver) => driver.kill());
       service?.kill();
-      await fake.close();
+      try {
+        await fake.close();
+      } finally {
+        await linker.close();
+      }
     }
   }
   const keptResult = deltaUnits * 2;

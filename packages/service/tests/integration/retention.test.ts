@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { imageFixtures } from "../../../protocol/tests/fixtures/images.js";
 import { sweepRetention, sweepRoute } from "../../src/retentionSweep.js";
 import { createKeyring } from "../../src/rootKey.js";
-import { call, createTestOrganization, testDocument } from "../helpers/api.js";
+import { call, createTestOrganization, testDocument, newClerkOrganizationID } from "../helpers/api.js";
 import { isTitleRequest } from "../helpers/fakeProxy.js";
 import { isolatedDatabase } from "../helpers/isolatedDatabase.js";
 import { age, exists, holds, keyOf, startRetentionStack } from "../helpers/retention.js";
@@ -36,7 +36,7 @@ afterEach(() => stack.close());
 
 describe("an Assistant's retention", () => {
   it("is at least 15 minutes, never zero", async () => {
-    const organization = await createTestOrganization(stack.service.url);
+    const organization = await createTestOrganization(stack.service.url, "Example", newClerkOrganizationID());
     const create = (retentionMinutes: number) => call(stack.service.url, "POST", "/v1/assistants", { key: organization.apiKey.key, body: testDocument({ retentionMinutes }) });
     expect([(await create(0)).status, (await create(14)).status, (await create(15)).status]).toEqual([400, 400, 201]);
   });

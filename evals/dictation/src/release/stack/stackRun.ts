@@ -13,13 +13,16 @@ import type { RunningService } from "../../../../../packages/service/src/service
 import { createTestAssistant, createTestOrganization, operatorToken, testDocument } from "../../../../../packages/service/tests/helpers/api.js";
 import type { FakeProxy } from "../../../../../packages/service/tests/helpers/fakeProxy.js";
 import { mintSessionToken } from "../../../../../packages/service/tests/helpers/sealed.js";
-import { databaseURL, serviceConfig, startTestService } from "../../../../../packages/service/tests/helpers/stack.js";
+import { clerkOrganizationConstraint, isUniqueConflict } from "../../../../../packages/service/src/organizations.js";
+import { createOrganizationLinker, databaseURL, serviceConfig, startTestService } from "../../../../../packages/service/tests/helpers/stack.js";
+import type { OrganizationLinker } from "../../../../../packages/service/tests/helpers/stack.js";
 import type { PageOutcome, PageRun } from "./page.js";
 
 export interface StackProxy {
   url: string;
   credential: string;
   attestation: "on" | "off";
+  clerkOrganizationID: string;
 }
 
 export interface OpenedStack {
@@ -62,11 +65,24 @@ async function servePage(script: string): Promise<{ server: Server; origin: stri
   return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }
 
+async function linkMeasureOrganization(linker: OrganizationLinker, organizationID: string, clerkOrganizationID: string): Promise<void> {
+  try {
+    await linker.link(organizationID, clerkOrganizationID);
+  } catch (error) {
+    if (isUniqueConflict(error, clerkOrganizationConstraint)) {
+      const holder = await linker.holder(clerkOrganizationID);
+      throw new Error(`CLERK_ORGANIZATION_ID ${clerkOrganizationID} is already linked to Organization ${holder ?? "unknown"} in this database: another measure, an interrupted one or the Console. Name another Clerk organization, or unlink that Organization once nothing uses it`, { cause: error });
+    }
+    throw error;
+  }
+}
+
 /*
  * Starts the stack's own Embed service against the given wisp-proxy, with a
- * new Organization and an Assistant that has dictation and realtime on and
- * allows the measuring page's origin, and serves that page, which bundles
- * the real SDK from source. Each run opens a new browser context, so it
+ * new Organization linked, until the stack closes, to the Clerk organization
+ * wisp-proxy bills for the run, and an Assistant that has dictation and
+ * realtime on and allows the measuring page's origin, and serves that page,
+ * which bundles the real SDK from source. Each run opens a new browser context, so it
  * starts on a new encrypted channel, and mints Session Tokens on demand for
  * the End User it names. Chromium reads the microphone from a WAV file,
  * looped.
@@ -78,9 +94,24 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
   let page: { server: Server; origin: string } | undefined;
   let key: string;
   let assistant: { assistantID: string };
+  const linker = createOrganizationLinker(databaseURL, 1);
+  let organizationID = "";
+  const unlink = async () => {
+    try {
+      if (organizationID) {
+        await linker.unlink(organizationID);
+      }
+    } catch (error) {
+      console.error(`Organization ${organizationID} could not be unlinked from CLERK_ORGANIZATION_ID ${proxy.clerkOrganizationID}: ${String(error)}. Unlink it before the next measure that names this Clerk organization.`);
+    } finally {
+      await linker.close().catch(() => undefined);
+    }
+  };
   try {
     page = await servePage(await pageBundle());
     const organization = await createTestOrganization(service.url, "Realtime measures");
+    organizationID = organization.organizationID;
+    await linkMeasureOrganization(linker, organizationID, proxy.clerkOrganizationID);
     key = organization.apiKey.key;
     assistant = await createTestAssistant(service.url, key, testDocument({ dictation: true, realtimeDictation: true, allowedOrigins: [page.origin] }));
   } catch (error) {
@@ -88,7 +119,8 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
     if (opened) {
       await new Promise<void>((resolve) => opened.server.close(() => resolve()));
     }
-    await service.close();
+    await unlink();
+    await service.close().catch(() => undefined);
     throw error;
   }
   const served = page;
@@ -133,6 +165,7 @@ export async function openStack(proxy: StackProxy): Promise<OpenedStack> {
     close: async () => {
       await Promise.allSettled(browsers.map((browser) => browser.close()));
       await new Promise<void>((resolve) => served.server.close(() => resolve()));
+      await unlink();
       await service.close();
     },
   };

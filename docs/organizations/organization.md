@@ -47,7 +47,7 @@ Then copy `.wisp-embed/api-key` to your backend's secret store, and keep `.wisp-
 
 If the network fails while the command runs, run the same command again in the same folder: it sends the same keys and gets the same Organization.
 
-To use the Console with an Organization created this way, link it: see [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line). Every command is in the [command-line reference](cli.md).
+An Organization created this way runs no Turn and no dictation until it is linked to the Console: both answer 403 `organizationNotLinked`. To link it, see [Members and passkeys](members.md#link-the-console-to-an-organization-made-with-the-command-line). Every command is in the [command-line reference](cli.md).
 
 ## Get Wisp's approval
 

@@ -2,6 +2,7 @@ import {
   enroll,
   generateEnrollmentKeyPair,
 } from "@usewisp/embed-server/enrollment";
+import { linkConsole } from "@usewisp/embed-server/onboarding";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { ServerClient } from "@usewisp/embed-server/serverClient";
 import { copilotDocument } from "../../console/src/copilotAssistant.js";
@@ -23,12 +24,24 @@ export interface CopilotProvisionOptions {
   operatorToken: string;
   consoleOrigin: string;
   realModel: boolean;
+  clerkOrganizationID: string;
+  memberUserID: string;
 }
 
-export function copilotOrganization(
+function copilotOrganization(
   enrollmentPublicKey: string,
 ): OperatorOrganization {
   return { name: "Wisp", monthlyTokenLimit: 50_000_000, enrollmentPublicKey };
+}
+
+export function copilotLink(
+  clerkOrganizationID: string,
+  memberUserID: string,
+): { clerkOrganizationID: string; memberUserID: string } | undefined {
+  if (!clerkOrganizationID || !memberUserID) {
+    return undefined;
+  }
+  return { clerkOrganizationID, memberUserID };
 }
 
 export function copilotAssistant(consoleOrigin: string, realModel: boolean) {
@@ -37,8 +50,10 @@ export function copilotAssistant(consoleOrigin: string, realModel: boolean) {
 
 /*
  * Provisions Wisp's own Organization, which owns the Console Copilot: the
- * operator creates it without a Clerk link, its backend enrolls for an API
- * key, then creates the Copilot Assistant for the Console's origin.
+ * operator creates it, its backend enrolls for an API key, and the same key
+ * links the Copilot's Clerk Organization and approves the named Member, as
+ * a Turn needs a verified link. Without both, no link is made. Then the
+ * backend creates the Copilot Assistant for the Console's origin.
  */
 export async function provisionCopilot(
   options: CopilotProvisionOptions,
@@ -56,6 +71,18 @@ export async function provisionCopilot(
     name: "wisp-console-backend",
     verification: "off",
   });
+  const link = copilotLink(options.clerkOrganizationID, options.memberUserID);
+  if (link) {
+    await linkConsole(
+      {
+        serviceURL: options.serviceURL,
+        organizationID,
+        privateKey: pair.privateKey,
+        verification: "off",
+      },
+      link,
+    );
+  }
   const server = createServerClient({
     serviceURL: options.serviceURL,
     apiKey: enrolled.apiKey.key,

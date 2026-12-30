@@ -35,6 +35,8 @@ const reasonSentences: Record<FailedTurnOutcome["reason"], string> = {
 const refusalSentences: Record<string, string> = {
   originNotAllowed: notSetUp,
   organizationPendingApproval: "The assistant is not available yet.",
+  organizationNotLinked: notSetUp,
+  organizationUnavailable: tryAgainSoon,
   browserKeyRequired: notSetUp,
   tokenExpired: "Your access to the assistant expired. Reload the page to try again.",
   forbidden: "You cannot do this here.",

@@ -6,7 +6,7 @@ import type { TurnCancelResponse } from "@usewisp/embed-protocol/turn";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { call, testDocument } from "../helpers/api.js";
-import { databaseURL, modelRequests, postTurn, startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, modelRequests, postTurn, startStack, unlinkClerkOrganization, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 import { clientTools, toolCallReply } from "../helpers/tools.js";
 
@@ -218,6 +218,21 @@ describe("a Client Tool round stopped in the browser", () => {
     expect((await cancel(conversationID, results.messageID)).body).toEqual({ state: "cancelled" });
     const { rows } = await database.query("SELECT 1 FROM usage_holds WHERE turn_id = $1", [/"turnID":"([^"]+)"/.exec(text)?.[1] ?? randomUUID()]);
     expect(rows).toEqual([]);
+  });
+
+  it("answers cancelled results with their cancellation and no model call even when the Organization's link stopped verifying", async () => {
+    stack.fake.set({ responder: () => toolCallReply([{ callID: "c1", name: "getBalance", parts: ['{"currency":"EUR"}'] }]) });
+    await useDocument({ clientTools });
+    const conversationID = randomUUID();
+    const round = await (await turn(conversationID, message("Balance?"))).text();
+    const roundTurnID = /"turnID":"([^"]+)"/.exec(round)?.[1] ?? "";
+    await unlinkClerkOrganization(stack.organization.organizationID);
+    const calls = modelRequests(stack.fake).length;
+    const results = { messageID: randomUUID(), toolResults: { turnID: roundTurnID, results: [{ callID: "c1", outcome: { status: "cancelled", message: "Stopped by the End User" } }], cancelled: true } };
+    const text = await (await turn(conversationID, results)).text();
+    expect([text.includes("turn.started"), text.includes('"reason":"cancelled"')]).toEqual([true, true]);
+    expect(modelRequests(stack.fake).length).toBe(calls);
+    expect(kinds((await read(conversationID)).body.entries)).toEqual(["endUserMessage", "toolCalls", "toolResults", ["turnFailed", "cancelled", null]]);
   });
 
   it("keeps the results of a results Turn whose message id was cancelled before it arrived, and closes the round as cancelled", async () => {

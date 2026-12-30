@@ -8,7 +8,7 @@ import { createDictationLedger } from "./realtimeLedger.js";
 import type { LedgerCorrections } from "./realtimeLedger.js";
 import type { RealtimeMemory } from "./realtimeMemory.js";
 import { createPlaces, ownerOf } from "./realtimeOwner.js";
-import type { AssistantVersion, RealtimeAccess, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
+import type { AssistantVersion, OrganizationLink, RealtimeAccess, RealtimeEntry, RealtimeOwner, RealtimeStartRequest, StartAnswer } from "./realtimeOwner.js";
 import { createCallAccess } from "./realtimeCalls.js";
 import { createMarks } from "./realtimeMarks.js";
 import { openRealtime } from "./realtimeProxy.js";
@@ -135,11 +135,18 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
 
   const open = async (owner: RealtimeOwner, request: RealtimeStartRequest, acceptanceID: string, abort: AbortController, sharedTaken: boolean): Promise<StartAnswer> => {
     const started: { stream?: RealtimeStream } = {};
-    let clerkOrganizationID: string | undefined;
+    let link: OrganizationLink;
     try {
       const current = await request.currentAssistant();
       if (isOwnOpening(owner, acceptanceID)) {
         applyAssistant(owner.key, owner.organizationID, current);
+      }
+      if (!isOwnOpening(owner, acceptanceID)) {
+        return stoppedOpening(owner, acceptanceID);
+      }
+      link = await request.organizationLink();
+      if (link.kind === "refused") {
+        return giveUp(owner, acceptanceID, link);
       }
       const limit = entries.get(owner.key)?.dictationSecondsPerDay;
       if (limit !== undefined && isOwnOpening(owner, acceptanceID)) {
@@ -154,7 +161,6 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
           return giveUp(owner, acceptanceID, { kind: "refused", refusal: "tooManyStarts", retryAfterSeconds });
         }
       }
-      clerkOrganizationID = await request.clerkOrganizationID();
     } catch {
       return giveUp(owner, acceptanceID);
     }
@@ -166,7 +172,7 @@ export function createRealtimeDictations(dependencies: RealtimeDependencies) {
     const opening = await openRealtime({
       proxy: dependencies.proxy,
       model: dependencies.model,
-      clerkOrganizationID,
+      clerkOrganizationID: link.clerkOrganizationID,
       onDelta: (delta) => started.stream?.delta(delta),
       signal: AbortSignal.any([abort.signal, deadline.signal]),
     }).finally(() => clearTimeout(deadlineTimer));

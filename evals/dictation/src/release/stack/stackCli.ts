@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
+import { newClerkOrganizationID } from "../../../../../packages/service/tests/helpers/api.js";
 import type { Clip } from "../../dataset.js";
 import { loadManifest } from "../../dataset.js";
 import { decodeToPcm, pcmBytesPerSecond } from "../../realtime/pcm.js";
@@ -30,6 +31,7 @@ const usage = `Usage:
   release-stack soak [--label <label>] [--minutes <n>]`;
 
 const englishRoom = 16_384;
+const clerkOrganizationIDPattern = /^org_[A-Za-z0-9]+$/;
 
 function stackProxy(env: NodeJS.ProcessEnv): StackProxy {
   const url = env.PROXY_URL;
@@ -37,11 +39,22 @@ function stackProxy(env: NodeJS.ProcessEnv): StackProxy {
   if (!url || !credential) {
     throw new Error("Set PROXY_URL and PROXY_SERVICE_CREDENTIAL to the deployed wisp-proxy");
   }
-  let attestation: StackProxy["attestation"] = "on";
-  if (url.startsWith("http://127.0.0.1:")) {
-    attestation = "off";
+  const proxy = { url: url.replace(/\/+$/, ""), credential };
+  const clerkOrganizationID = env.CLERK_ORGANIZATION_ID;
+  if (clerkOrganizationID && !clerkOrganizationIDPattern.test(clerkOrganizationID)) {
+    throw new Error("Set CLERK_ORGANIZATION_ID to a Clerk organization ID: org_ followed by letters and digits");
   }
-  return { url: url.replace(/\/+$/, ""), credential, attestation };
+  const parsed = new URL(url);
+  if (parsed.username || parsed.password || url.includes("?") || url.includes("#")) {
+    throw new Error("Set PROXY_URL to a URL without a user name, password, query or fragment");
+  }
+  if (parsed.protocol === "http:" && parsed.hostname === "127.0.0.1") {
+    return { ...proxy, attestation: "off", clerkOrganizationID: clerkOrganizationID || newClerkOrganizationID() };
+  }
+  if (!clerkOrganizationID) {
+    throw new Error("Set CLERK_ORGANIZATION_ID to the Clerk organization wisp-proxy bills for the run");
+  }
+  return { ...proxy, attestation: "on", clerkOrganizationID };
 }
 
 async function englishClips(context: StackContext): Promise<{ clips: Clip[]; pcm: Buffer[] }> {

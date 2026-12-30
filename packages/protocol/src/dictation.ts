@@ -12,7 +12,7 @@ export const clipMediaTypes = ["audio/webm", "audio/mp4"] as const;
 
 export type ClipMediaType = (typeof clipMediaTypes)[number];
 
-export const dictationRefusals = ["dictationOff", "invalidClip", "clipTooLong", "dictationInProgress", "busy", "dictationUnavailable", "dictationBudgetExhausted", "dictationExceedsAssistantBudget"] as const;
+export const dictationRefusals = ["dictationOff", "invalidClip", "clipTooLong", "dictationInProgress", "busy", "dictationUnavailable", "dictationBudgetExhausted", "dictationExceedsAssistantBudget", "organizationNotLinked", "organizationUnavailable"] as const;
 
 export type DictationRefusal = (typeof dictationRefusals)[number];
 

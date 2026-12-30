@@ -11,7 +11,7 @@ import { createKeyring } from "../../src/rootKey.js";
 import { acceptTurn, settleTurn } from "../../src/turnStore.js";
 import { call, createTestAssistant, createTestOrganization, operatorToken, testDocument } from "../helpers/api.js";
 import { mintSessionToken, serviceFetch } from "../helpers/sealed.js";
-import { databaseURL, endUserID, modelRequests, postTurn, rootKey, startStack, waitFor } from "../helpers/stack.js";
+import { databaseURL, endUserID, linkClerkOrganization, modelRequests, postTurn, rootKey, startStack, waitFor } from "../helpers/stack.js";
 import type { Stack } from "../helpers/stack.js";
 
 let stack: Stack;
@@ -278,6 +278,7 @@ describe("a Conversation created by its first Turn", () => {
   it("keeps one public id separate under two Organizations, and refuses ciphertext moved between Conversations sharing that id", async () => {
     const conversationID = randomUUID();
     const organization = await createTestOrganization(stack.service.url, "Other");
+    await linkClerkOrganization(organization.organizationID);
     const elsewhere = await createTestAssistant(stack.service.url, organization.apiKey.key);
     const foreignToken = (await mintSessionToken({ serviceURL: stack.service.url, apiKey: organization.apiKey.key, assistantID: elsewhere.assistantID, endUserID, promptVariables: { plan: "pro" } })).token;
     const foreign = { token: foreignToken, assistantID: elsewhere.assistantID };
@@ -303,7 +304,7 @@ describe("a Conversation created by its first Turn", () => {
     const { rows } = await database.query<{ end_user_hash: Buffer }>("SELECT end_user_hash FROM conversations WHERE assistant_id = $1 LIMIT 1", [stack.assistant.assistantID]);
     const scope = { organizationID: stack.organization.organizationID, assistantID: stack.assistant.assistantID, endUserHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), endUserKey: randomBytes(32), browserKeyDigest: null, holderHash: rows[0]?.end_user_hash ?? Buffer.alloc(32), usageGroupHash: null };
     const input = { kind: "message" as const, text: "Hi", images: [], documentIDs: [], provisionalTitle: "Hi", messageID: randomUUID(), contextualUpdates: ["x"], createsConversation: true };
-    const failing = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 1, imagesPerMessage: 1 }, holdSeconds: 60, liveTurns: () => ({ endUser: 0, assistantTurnIDs: [] }), admit: () => undefined, readsImages: false, prepare: () => {
+    const failing = { limits: { tokensPerEndUserPerDay: 1_000_000, concurrentTurnsPerEndUser: 2, imageBytes: 1, imagesPerMessage: 1 }, holdSeconds: 60, liveTurns: () => ({ endUser: 0, assistantTurnIDs: [] }), admit: () => undefined, readsImages: false, linkRefusal: undefined, prepare: () => {
       throw new Error("assembly failed");
     } };
     await expect(acceptTurn(database, scope, conversationID, input, failing)).rejects.toThrow("assembly failed");

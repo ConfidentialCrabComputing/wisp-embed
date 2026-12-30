@@ -2,7 +2,7 @@ import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { publicModel } from "../../src/catalogue.js";
 import type { RunningService } from "../../src/service.js";
-import { call, createTestAssistant, createTestKey, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestKey, createTestOrganization, publicDocument, testDocument, newClerkOrganizationID } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { fixtureCatalogue, fixtureCataloguePolicy, fixtureProxyModels } from "../helpers/catalogueFixture.js";
 import type { ProxyModels } from "../helpers/catalogueFixture.js";
@@ -76,7 +76,7 @@ describe("the model catalogue at startup", () => {
 
   it("keeps Assistants manageable with an empty catalogue, and fails their Turns modelUnavailable without a model call", async () => {
     const service = await startOn({ models: { object: "list", data: [] }, defaultModelID: "fake-model" });
-    const { key } = (await createTestOrganization(service.url)).apiKey;
+    const { key } = (await createTestOrganization(service.url, "Example", newClerkOrganizationID())).apiKey;
     expect((await call(service.url, "GET", "/v1/models", { key })).body).toEqual({ models: [] });
     const { model: _model, ...withoutModel } = testDocument();
     expect((await createTestAssistant(service.url, key, withoutModel)).document.model).toBe("fake-model");
@@ -90,7 +90,7 @@ describe("the model catalogue at startup", () => {
 
   it("leaves an Assistant on its model when the default changes", async () => {
     const before = await startOn(fixture);
-    const { key } = (await createTestOrganization(before.url)).apiKey;
+    const { key } = (await createTestOrganization(before.url, "Example", newClerkOrganizationID())).apiKey;
     const { model: _model, ...withoutModel } = testDocument();
     const { assistantID } = await createTestAssistant(before.url, key, withoutModel);
     await stop(before);
@@ -103,7 +103,7 @@ describe("the model catalogue at startup", () => {
 describe("the models API", () => {
   it("lists the catalogue to any API key, without the proxy's own fields", async () => {
     const service = await startOn(fixture);
-    const organization = await createTestOrganization(service.url);
+    const organization = await createTestOrganization(service.url, "Example", newClerkOrganizationID());
     const assistant = await createTestAssistant(service.url, organization.apiKey.key);
     const scoped = await createTestKey(service.url, organization.apiKey.key, { name: "scoped", assistantIDs: [assistant.assistantID] });
     const expected = { models: fixtureCatalogue().models.map(publicModel) };
@@ -119,7 +119,7 @@ describe("the models API", () => {
 describe("an Assistant's model", () => {
   it("is the default when a new Assistant names none, must be listed, and must be named on replace", async () => {
     const service = await startOn(fixture);
-    const { key } = (await createTestOrganization(service.url)).apiKey;
+    const { key } = (await createTestOrganization(service.url, "Example", newClerkOrganizationID())).apiKey;
     const { model: _model, ...withoutModel } = testDocument();
     const created = await createTestAssistant(service.url, key, withoutModel);
     expect(created.document.model).toBe("fake-model");
@@ -138,7 +138,7 @@ describe("an Assistant's model", () => {
 
   it("moves to the default when its model is withdrawn, serves the default on the next Turn, and reports the move until a save", async () => {
     const before = await startOn(fixture);
-    const { key } = (await createTestOrganization(before.url)).apiKey;
+    const { key } = (await createTestOrganization(before.url, "Example", newClerkOrganizationID())).apiKey;
     const { assistantID } = await createTestAssistant(before.url, key, testDocument({ model: "fake-other" }));
     await stop(before);
     const withoutOther = catalogueOf(["fake-model"], "fake-model");
@@ -186,7 +186,7 @@ describe("an Assistant's model", () => {
 
   it("keeps the first notice when the model it was moved to is withdrawn as well", async () => {
     const first = await startOn(catalogueOf(["base", "one", "two"], "base"));
-    const { key } = (await createTestOrganization(first.url)).apiKey;
+    const { key } = (await createTestOrganization(first.url, "Example", newClerkOrganizationID())).apiKey;
     const { assistantID } = await createTestAssistant(first.url, key, testDocument({ model: "one" }));
     await stop(first);
     const second = await startOn(catalogueOf(["base", "two"], "two"));
@@ -201,7 +201,7 @@ describe("an Assistant's model", () => {
   it("is reconciled before a Turn when another instance stored a model this catalogue does not list", async () => {
     const service = await startOn(fixture);
     const other = await startOn(catalogueOf(["fake-model", "retired"], "fake-model"));
-    const { key } = (await createTestOrganization(service.url)).apiKey;
+    const { key } = (await createTestOrganization(service.url, "Example", newClerkOrganizationID())).apiKey;
     const { assistantID } = await createTestAssistant(other.url, key, testDocument({ model: "retired" }));
     const opened = await createConversationFor(service.url, key, assistantID);
     expect(await opened.conversation.sendMessage("Hi")).toMatchObject({ status: "completed" });
@@ -209,12 +209,24 @@ describe("an Assistant's model", () => {
     expect(pinnedModels()).toEqual(["fake-a:fixed:fake-model"]);
     expect((await read(service, key, assistantID)).modelWithdrawal?.previousModelID).toBe("retired");
   });
+
+  it("refuses a message of an Organization without a verified link before it reconciles the Assistant's model", async () => {
+    const service = await startOn(fixture);
+    const other = await startOn(catalogueOf(["fake-model", "retired"], "fake-model"));
+    const { key } = (await createTestOrganization(service.url, "Example")).apiKey;
+    const { assistantID } = await createTestAssistant(other.url, key, testDocument({ model: "retired" }));
+    const opened = await createConversationFor(service.url, key, assistantID);
+    expect(await opened.conversation.sendMessage("Hi")).toMatchObject({ status: "failed", httpStatus: 403, code: "organizationNotLinked" });
+    opened.client.close();
+    const stored = await read(service, key, assistantID);
+    expect([stored.modelWithdrawal ?? null, stored.document.model]).toEqual([null, "retired"]);
+  });
 });
 
 describe("pinned providers", () => {
   async function conversation(): Promise<Conversation> {
     const service = await startOn(fixture);
-    const { key } = (await createTestOrganization(service.url)).apiKey;
+    const { key } = (await createTestOrganization(service.url, "Example", newClerkOrganizationID())).apiKey;
     const { assistantID } = await createTestAssistant(service.url, key);
     return (await createConversationFor(service.url, key, assistantID)).conversation;
   }

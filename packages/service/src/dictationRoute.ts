@@ -38,11 +38,12 @@ function clipMediaType(header: string | undefined): ClipMediaType | undefined {
  * Transcribes one dictated clip for an End User of an Assistant with
  * dictation on: refused before its body is read when dictation is off, then
  * checked for its media type, size, container signature and a duration read
- * from its timestamps, all before the proxy is called. One dictation, clip or
- * realtime, runs at a time per End User of an Organization in this process;
- * a clip that replaces a realtime start that was not accepted names it, and
- * once the clip passes these checks, that realtime dictation ends and keeps
- * its mark. With a daily allowance, the clip then holds its read duration
+ * from its timestamps, then refused when the Organization has no verified
+ * Clerk link (503 when the lookup fails), all before the proxy is called.
+ * One dictation, clip or realtime, runs at a time per End User of an
+ * Organization in this process; a clip that replaces a realtime start that
+ * was not accepted names it, and once the clip passes these checks, that
+ * realtime dictation ends and keeps its mark. With a daily allowance, the clip then holds its read duration
  * in whole seconds; past the allowance it is refused with the next UTC
  * midnight. The hold becomes the billed seconds, which may pass it since
  * the timestamps are the client's word, and nothing when the provider
@@ -97,6 +98,13 @@ export function registerDictationRoute(
     if (limit !== undefined && declared > limit) {
       return http.fail(context, 409, dictationExceedsAssistantBudget);
     }
+    const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
+    if (!organization) {
+      return http.fail(context, 503, "organizationUnavailable");
+    }
+    if (organization.clerkOrganizationID === undefined) {
+      return http.fail(context, 403, "organizationNotLinked");
+    }
     if (replacedID) {
       dependencies.realtime.end(ownerOf(scope, replacedID), false);
     }
@@ -137,11 +145,6 @@ export function registerDictationRoute(
           await withRetries(() => settleSeconds(dependencies.pool, dictationID, day, billed), recordAttempts, recordRetryMs);
         }
       };
-      const organization = await withRetries(() => clerkOrganizationOf(dependencies.pool, scope.organizationID, dependencies.memberAuth).then((clerkOrganizationID) => ({ clerkOrganizationID })), recordAttempts, recordRetryMs);
-      if (!organization) {
-        await settle(0);
-        return http.fail(context, 502, "dictationUnavailable");
-      }
       const result = await transcribe(dependencies.proxy, dependencies.transcription, { mediaType, bytes: new Uint8Array(bytes) }, context.req.raw.signal, organization.clerkOrganizationID);
       if (result.kind === "busy") {
         await settle(0);

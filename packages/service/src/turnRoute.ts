@@ -40,7 +40,7 @@ import type { RunningNote, RunningTurns, TurnDecision } from "./runningTurns.js"
 import { acceptTurn, settleAttempts, settleRetryMs, settleTurn } from "./turnStore.js";
 import { turnTimings } from "./turnTimings.js";
 import { recordInPlaceOfHold, usageAttempts, usageRetryMs } from "./usageLedger.js";
-import type { Acceptance, ConversationSnapshot, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
+import type { Acceptance, ConversationSnapshot, LinkRefusal, PreparedRequest, Settlement, TurnInput, TurnSettings } from "./turnStore.js";
 import type { EntryContent } from "./entryCodec.js";
 
 const turnRoute = "/v1/assistants/:assistantID/conversations/:conversationID/turns";
@@ -188,7 +188,7 @@ function leaseAfterLeaving(runningTurns: RunningTurns, key: string, note: Runnin
   setTimeout(check, disconnectGraceMs).unref();
 }
 
-const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"], attachmentExceedsAssistantBudget: [409, "attachmentExceedsAssistantBudget"] } as const;
+const refusals = { notFound: [404, "conversationNotFound"], busy: [409, "turnInProgress"], toolResultsRequired: [409, "toolResultsRequired"], toolResultsMismatch: [409, "toolResultsMismatch"], documentNotFound: [404, "documentNotFound"], forbidden: [409, "turnCancelled"], exceedsAssistantBudget: [409, "turnExceedsAssistantBudget"], attachmentExceedsAssistantBudget: [409, "attachmentExceedsAssistantBudget"], organizationNotLinked: [403, "organizationNotLinked"], organizationUnavailable: [503, "organizationUnavailable"] } as const;
 
 type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance, { state: "accepted" }> & { note: RunningNote }) | { state: "forbidden" };
 
@@ -198,11 +198,13 @@ type Admitted = Exclude<Acceptance, { state: "accepted" }> | (Extract<Acceptance
  * and the Turn could not create it, which is not found. A message Turn
  * whose id was cancelled before it arrived is forbidden; a results Turn
  * with such an id closes its round as cancelled, so its results are kept.
- * Otherwise the Turn is
+ * A results Turn then checks the Organization's link under the lock, so a
+ * reader cannot close its round while it waits on that check, and carries
+ * a refusal into its acceptance. Otherwise the Turn is
  * noted running before anything is stored, then accepted; any refusal or
  * failure of the acceptance drops that note, and only that one.
  */
-async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, settings: (note: RunningNote) => TurnSettings): Promise<Admitted> {
+async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScope, conversationID: string, sent: TurnInput, linkRefusalNow: () => Promise<LinkRefusal | undefined>, settings: (note: RunningNote, linkRefusal: LinkRefusal | undefined) => TurnSettings): Promise<Admitted> {
   const key = runningKey(scope, conversationID);
   const creates = sent.createsConversation && sent.kind === "message";
   return runningTurns.exclusive(key, async (): Promise<Admitted> => {
@@ -219,9 +221,13 @@ async function admit(runningTurns: RunningTurns, pool: pg.Pool, scope: UsageScop
       }
       return { state: "busy" };
     }
+    let linkRefusal: LinkRefusal | undefined;
+    if (input.kind === "results") {
+      linkRefusal = await linkRefusalNow();
+    }
     const note = runningTurns.reserve(key, scope, { messageID: input.messageID, creates });
     try {
-      const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note));
+      const acceptance = await acceptTurn(pool, scope, conversationID, input, settings(note, linkRefusal));
       if (acceptance.state === "accepted") {
         return { ...acceptance, note };
       }
@@ -255,6 +261,25 @@ export function registerTurnRoute(
     const conversationID = parseUUID(context.req.param("conversationID"));
     if (!conversationID) {
       return http.fail(context, 404, "conversationNotFound");
+    }
+    let clerkOrganizationID: string | undefined;
+    const linkRefusalNow = async (): Promise<LinkRefusal | undefined> => {
+      const clerk = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth).then((found) => ({ found })), settleAttempts, settleRetryMs);
+      if (clerk === undefined) {
+        return "organizationUnavailable";
+      }
+      clerkOrganizationID = clerk.found;
+      if (clerkOrganizationID === undefined) {
+        return "organizationNotLinked";
+      }
+      return undefined;
+    };
+    if (!request.toolResults) {
+      const linkRefusal = await linkRefusalNow();
+      if (linkRefusal !== undefined) {
+        const [status, outcome] = refusals[linkRefusal];
+        return http.fail(context, status, outcome);
+      }
     }
     const document = admission.assistant.document;
     let model = catalogue.find(document.model);
@@ -296,7 +321,7 @@ export function registerTurnRoute(
       return { assembled, holdTokens };
     };
     const key = runningKey(scope, conversationID);
-    const settings = (note: RunningNote): TurnSettings => ({
+    const settings = (note: RunningNote, linkRefusal: LinkRefusal | undefined): TurnSettings => ({
       limits: document.limits,
       holdSeconds,
       liveTurns: () => runningTurns.runningBefore(note),
@@ -305,8 +330,9 @@ export function registerTurnRoute(
       },
       readsImages: model.images,
       prepare,
+      linkRefusal,
     });
-    const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), settings);
+    const accepted = await admit(runningTurns, pool, scope, conversationID, turnInput(request, checked.images), linkRefusalNow, settings);
     if (accepted.state === "limit") {
       return sseResponse(async (send) => send({ kind: "turn.limit", scope: accepted.scope, retryAt: accepted.retryAt }));
     }
@@ -331,7 +357,6 @@ export function registerTurnRoute(
     const drop = () => runningTurns.exclusive(key, async () => runningTurns.drop(key, note.noteID));
     const cancelled = note.cancel.signal;
     const produce = async (send: Send): Promise<void> => {
-      const clerkOrganizationID = await withRetries(() => clerkOrganizationOf(pool, scope.organizationID, dependencies.memberAuth), settleAttempts, settleRetryMs);
       const call = { proxy: dependencies.proxy, model, assistantID: admission.assistant.assistantID, clerkOrganizationID };
       const remainingMs = Math.max(0, Math.floor(dependencies.turnMaxMs - (performance.now() - note.reservedAt)));
       const turnDeadline = new AbortController();

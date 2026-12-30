@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceConfig } from "../../src/config.js";
 import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 import { defaultStartRates } from "../../src/realtimeStartLimits.js";
-import { call, createTestAssistant, createTestOrganization, publicDocument, testDocument } from "../helpers/api.js";
+import { call, createTestAssistant, createTestOrganization, newClerkOrganizationID, publicDocument, testDocument } from "../helpers/api.js";
 import type { TestAssistant } from "../helpers/api.js";
 import { exchange, openChannel } from "../helpers/fakeEnclave.js";
 import { invoicePNG } from "../helpers/images.js";
@@ -766,7 +766,7 @@ describe("the realtime starts of an Assistant without a backend", () => {
     expect((await sealed(channel, "DELETE", realtimeDictationPath(open.assistantID, randomUUID()), headers)).body.error).toBe("tooManyStarts");
     const sibling = await createTestAssistant(stack.service.url, stack.key, testDocument({ dictation: true, realtimeDictation: true }));
     expect(await backendStart(stack.service.url, stack.key, sibling.assistantID)).toBe(200);
-    const other = await createTestOrganization(stack.service.url, "Other");
+    const other = await createTestOrganization(stack.service.url, "Other", newClerkOrganizationID());
     const otherAssistant = await createTestAssistant(stack.service.url, other.apiKey.key, testDocument({ dictation: true, realtimeDictation: true }));
     expect(await backendStart(stack.service.url, other.apiKey.key, otherAssistant.assistantID)).toBe(200);
   });

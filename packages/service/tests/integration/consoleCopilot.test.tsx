@@ -5,7 +5,7 @@ import { call, createTestAssistant, createTestOrganization } from "../helpers/ap
 import { startConsoleService } from "../helpers/consoleService.js";
 import type { ConsoleService } from "../helpers/consoleService.js";
 import { consoleOrigin, memberAuthConfig } from "../helpers/memberTokens.js";
-import { serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
+import { linkClerkOrganization, serviceConfig, startTestService, waitFor } from "../helpers/stack.js";
 import { textReply, toolCallReply } from "../helpers/tools.js";
 import type { ChatRequest } from "../helpers/tools.js";
 
@@ -43,6 +43,7 @@ beforeAll(async () => {
   clerk.organizationID = service.clerkOrganizationID;
   clerk.getToken = () => service.memberToken(clerk.organizationID);
   const wisp = await createTestOrganization(service.stack.service.url, "Wisp");
+  await linkClerkOrganization(wisp.organizationID);
   copilotAssistantID = (await createTestAssistant(service.stack.service.url, wisp.apiKey.key, copilotDocument([consoleOrigin], "fake-model") as unknown as Record<string, unknown>)).assistantID;
   copilotService = await startTestService(serviceConfig(service.stack.fake, { memberAuth: memberAuthConfig(service.issuer.jwksURL), copilot: { organizationID: wisp.organizationID, assistantID: copilotAssistantID } }));
   service.stack.fake.set({

@@ -133,6 +133,8 @@ describe("dictation in the SDK", () => {
       () => Response.json({ error: "busy" }, { status: 503, headers: { "retry-after": "7" } }),
       () => Response.json({ error: "busy" }, { status: 503, headers: { "retry-after": date.toUTCString() } }),
       () => Response.json({ error: "dictationInProgress" }, { status: 409 }),
+      () => Response.json({ error: "organizationNotLinked" }, { status: 403 }),
+      () => Response.json({ error: "organizationUnavailable" }, { status: 503 }),
       () => Response.json({ error: "somethingElse" }, { status: 500 }),
     ];
     serve(true, () => (answers.shift() ?? (() => Response.json({})))());
@@ -146,6 +148,8 @@ describe("dictation in the SDK", () => {
     expect(second?.kind === "refused" && second.reason).toBe("busy");
     expect(Math.abs(Date.parse((second?.kind === "refused" && second.retryAt) || "") - date.getTime())).toBeLessThan(1_000);
     expect((await recordAndStop()).result).toEqual({ kind: "refused", reason: "dictationInProgress" });
+    expect((await recordAndStop()).result).toEqual({ kind: "refused", reason: "organizationNotLinked" });
+    expect((await recordAndStop()).result).toEqual({ kind: "refused", reason: "organizationUnavailable" });
     expect((await recordAndStop()).result).toEqual({ kind: "refused", reason: "failed" });
   });
 

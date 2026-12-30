@@ -4,7 +4,7 @@ import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import type pg from "pg";
 import type { ServiceLogRecord } from "../../src/log.js";
 import type { RunningService } from "../../src/service.js";
-import { createTestAssistant, createTestOrganization, testDocument } from "./api.js";
+import { createTestAssistant, createTestOrganization, testDocument, newClerkOrganizationID } from "./api.js";
 import { startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy } from "./fakeProxy.js";
 import { mintSessionToken } from "./sealed.js";
@@ -31,7 +31,7 @@ export async function startRetentionStack(databaseURL: string, retentionSweepMs:
   const service = await startTestService(serviceConfig(fake, { databaseURL, retentionSweepMs }), (record) => logs.push(record));
   const clients: AssistantClient[] = [];
   const assistant = async (retentionMinutes: number, extra: Record<string, unknown> = {}): Promise<RetainedAssistant> => {
-    const organization = await createTestOrganization(service.url);
+    const organization = await createTestOrganization(service.url, "Example", newClerkOrganizationID());
     const key = organization.apiKey.key;
     const { assistantID } = await createTestAssistant(service.url, key, testDocument({ retentionMinutes, ...extra }));
     const getSessionToken = () => mintSessionToken({ serviceURL: service.url, apiKey: key, assistantID, endUserID: "retained", promptVariables: { plan: "pro" } });
@@ -79,7 +79,7 @@ export async function idleRows(database: pg.Pool, organizationID: string, assist
 }
 
 export async function unreadableAssistant(serviceURL: string, database: pg.Pool): Promise<string> {
-  const organization = await createTestOrganization(serviceURL);
+  const organization = await createTestOrganization(serviceURL, "Example", newClerkOrganizationID());
   const { assistantID } = await createTestAssistant(serviceURL, organization.apiKey.key);
   await database.query("UPDATE assistants SET document = $2 WHERE assistant_id = $1", [assistantID, Buffer.from([1, 2, 3])]);
   await idleRows(database, organization.organizationID, assistantID, 1);

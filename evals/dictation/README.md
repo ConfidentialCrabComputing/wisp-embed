@@ -41,6 +41,10 @@ pnpm eval verdict results/<whisper run> results/<voxtral run> --out results/verd
 
 Header values are read from environment variables (`.env` is git-ignored) and never written to results. Each run writes an immutable `results/<label>/` with `manifest.json` (model, endpoint, location, route version, dataset hash, normalization version, preregistration hash, harness hash, git commit), `samples.jsonl`, `errors.jsonl`, `summary.json` and `summary.md`.
 
+### Full-stack release measures
+
+`pnpm release:stack smoke|cold|long-stack|soak` runs the SDK and a local Embed service against wisp-proxy. Set `PROXY_URL` and `PROXY_SERVICE_CREDENTIAL`, and `CLERK_ORGANIZATION_ID` to the Clerk organization wisp-proxy bills for the run: the service names it to wisp-proxy in `X-Wisp-Org` on every call. Each measure links it to its own Organization until it ends, so two measures on the same database cannot name the same Clerk organization at once, and it must not be linked to another Organization there, such as the Console's. A deployed proxy is refused without it. A proxy on `http://127.0.0.1` gets a new random organization when it is not set. The memory measure (`pnpm release:service memory`) runs behind a fake wisp-proxy, so it links random organizations, through one shared database pool of 4 connections.
+
 ## Preregistered decision
 
 `preregistration.json` is committed before any real run, and its hash is stored in each run; a verdict refuses runs made under another version. It also asks to relaunch a model whose run has more than one failure outside the warm-ups, a clip that succeeded in fewer than two thirds of its repetitions, or a language without results, and anything other than one run of each candidate on the same dataset, normalization, harness source (`src/` content hash), repetitions, endpoint, location, timeout and route version.

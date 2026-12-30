@@ -43,6 +43,8 @@ export type Outcome =
   | "conversationNotFound"
   | "imageNotFound"
   | "turnInProgress"
+  | "organizationNotLinked"
+  | "organizationUnavailable"
   | "turnExceedsAssistantBudget"
   | "attachmentExceedsAssistantBudget"
   | "turnCancelled"

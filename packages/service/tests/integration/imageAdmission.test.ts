@@ -58,6 +58,7 @@ function settings(limits: Partial<TurnLimits>, holdTokens: number, endUserTurns:
     admit: () => undefined,
     readsImages: true,
     prepare: () => ({ assembled: undefined, holdTokens }),
+    linkRefusal: undefined,
   };
 }
 

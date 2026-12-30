@@ -14,7 +14,7 @@ interface StoredAssistant {
     access?: string;
     publicAccess?: boolean;
     allowedOrigins?: string[];
-    limits?: { tokensPerDay?: number; tokensPerMonth?: number; concurrentTurns?: number };
+    limits?: { tokensPerDay?: number; tokensPerMonth?: number; concurrentTurns?: number; attachmentBytesPerDay?: number; concurrentDocumentReads?: number };
   };
 }
 
@@ -260,6 +260,7 @@ export async function publicAccessCommand(on: boolean, assistantID: string | und
       output.stderr(`Allowed origins: ${allowedOrigins.map(shown).join(", ") || "none"}\n`);
       const budget = (value: number | undefined) => String(value ?? "none");
       output.stderr(`Budgets: ${budget(limits.tokensPerDay)} tokens a day, ${budget(limits.tokensPerMonth)} tokens a month, ${budget(limits.concurrentTurns)} concurrent Turns\n`);
+      output.stderr(`Attachments: ${budget(limits.attachmentBytesPerDay)} bytes a day, ${budget(limits.concurrentDocumentReads)} concurrent document reads\n`);
     }
     if (!(await confirmed(values, output, question))) {
       output.stderr("Nothing changed.\n");

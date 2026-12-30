@@ -47,6 +47,8 @@ const limitLabels: Record<Limit, string> = {
   tokensPerDay: "Assistant tokens per day",
   tokensPerMonth: "Assistant tokens per month",
   concurrentTurns: "Concurrent Turns on the Assistant",
+  attachmentBytesPerDay: "Assistant attachment bytes per day",
+  concurrentDocumentReads: "Concurrent document reads on the Assistant",
 };
 
 const limitNames = Object.keys(limitLabels).filter(
@@ -134,6 +136,12 @@ export function proposedDocument(
   }
   if (args.concurrentTurns === null) {
     delete limits.concurrentTurns;
+  }
+  if (args.attachmentBytesPerDay === null) {
+    delete limits.attachmentBytesPerDay;
+  }
+  if (args.concurrentDocumentReads === null) {
+    delete limits.concurrentDocumentReads;
   }
   const template = text(args, "promptTemplate") ?? base.prompt.template;
   let dictation = base.dictation;

@@ -73,6 +73,7 @@ In the clear, because listing, limits, retention and billing need them:
 | `usage_records` (the ledger) | Turn or dictation ID, kind (`turn`, `title`, `dictation`), attempt, Organization and Assistant IDs, End User hash, usage group hash, model ID, token counts and whether they are estimated, dictated seconds, time. A realtime dictation has one row for each clock hour in which the service reserved its audio, and a row can show 0 seconds; the row's ID is a keyed hash of a random key of that dictation and the hour, and its model ID (`voxtral-mini-4b-realtime`) shows that the row is a realtime dictation |
 | `usage_group_limits` | Organization ID, usage group hash, monthly token limit |
 | `usage_holds` | Turn ID, Organization and Assistant IDs, End User hash, usage group hash, reserved tokens, expiry |
+| `attachment_usage` | Organization and Assistant IDs, UTC day, and the bytes of the document uploads and message images the Assistant took that day, only for an Assistant with a daily attachment budget (deleted after yesterday, see below) |
 | `approved_members` | Organization ID, an HMAC of the approved Member's Clerk user ID, creation time |
 | `organization_passkeys` | Organization ID, credential ID, credential public key, transports, whether the passkey can be synced and whether it is, signature counter, creation and last-use times, an HMAC binding of the RP ID, Organization, credential ID and public key |
 | `enrollment_requests` | Request nonce, Organization ID, time (pruned after 15 minutes) |
@@ -90,7 +91,8 @@ Never stored at all: End User IDs, usage group IDs, Session Tokens, dictated aud
 - **The End User** deletes a Conversation at once through the SDK (`deleteConversation`).
 - **The Organization's backend** finds a named End User's Conversations (IDs, dates and message counts only) and deletes some or all of them at once (`POST /v1/assistants/{assistantID}/end-user-conversations/search` and `/delete`, under an API key). Deleting an Assistant deletes its Conversations and Knowledge Base files.
 - **Backups** are kept 7 days and no longer: a deleted Conversation is gone from the live database at once and from every backup within 7 days.
-- **Kept after deletion:** the usage ledger rows (no content, no Conversation ID), for billing.
+- **Attachment budget.** `attachment_usage` keeps one row per Assistant and UTC day with a daily attachment budget. The sweep deletes the days before yesterday, so a row lives at most about two days, also after its Assistant is deleted.
+- **Kept after deletion:** the usage ledger rows (no content, no Conversation ID), for billing, and the attachment bytes of an Assistant's last two days, until the sweep.
 
 ## Logs, metrics and traces
 

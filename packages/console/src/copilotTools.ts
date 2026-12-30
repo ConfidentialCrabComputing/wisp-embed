@@ -10,6 +10,8 @@ import {
 import {
   maximumAssistantTokens,
   maximumAssistantTurns,
+  maximumAttachmentBytesPerDay,
+  maximumConcurrentDocumentReads,
 } from "./assistantForm.js";
 
 export const navigateTool = "navigate";
@@ -99,6 +101,14 @@ const assistantFields = {
   concurrentTurns: cap(
     maximumAssistantTurns,
     "The Turns that may run at once on the whole Assistant.",
+  ),
+  attachmentBytesPerDay: cap(
+    maximumAttachmentBytesPerDay,
+    "The bytes of documents and images the whole Assistant may take each UTC day, all End Users together. An Assistant without a backend takes no attachment without it.",
+  ),
+  concurrentDocumentReads: cap(
+    maximumConcurrentDocumentReads,
+    "The PDF and Office documents the whole Assistant may read at once, running or waiting. An Assistant without a backend takes no document without it.",
   ),
   retentionMinutes: count(15, 5_256_000),
   allowedOrigins: {

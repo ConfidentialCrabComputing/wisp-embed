@@ -233,6 +233,17 @@ describe("an Assistant without a backend", () => {
     expect(Object.keys(toDocument({ ...draft, access: "endUser" }).errors).sort()).toEqual(["documentsPerMessage", "imagesPerMessage"]);
   });
 
+  it("turns images and documents on without a backend once the daily attachment budget is set, and needs the read cap for documents", () => {
+    const draft = { ...toDraft(capped), imagesPerMessage: "2", documentsPerMessage: "3", attachmentBytesPerDay: "100000000", access: "noBackend" as const };
+    expect(toDocument(draft).errors).toEqual({ concurrentDocumentReads: "An Assistant without a backend needs this cap to take documents." });
+    expect(toDocument({ ...draft, documentsPerMessage: "0" })).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 0, attachmentBytesPerDay: 100_000_000 } } });
+    const sent = toDocument({ ...draft, concurrentDocumentReads: "2" });
+    expect(sent).toMatchObject({ errors: {}, document: { limits: { imagesPerMessage: 2, documentsPerMessage: 3, attachmentBytesPerDay: 100_000_000, concurrentDocumentReads: 2 } } });
+    expect(toDraft(sent.document)).toMatchObject({ attachmentBytesPerDay: "100000000", concurrentDocumentReads: "2" });
+    expect(Object.keys(toDocument({ ...draft, attachmentBytesPerDay: String(10 * 1024 ** 3 + 1), concurrentDocumentReads: "6", access: "endUser" }).errors).sort()).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
+    expect(["limits.attachmentBytesPerDay", "limits.concurrentDocumentReads"].map(fieldOf)).toEqual(["attachmentBytesPerDay", "concurrentDocumentReads"]);
+  });
+
   it("needs the three budgets, an allowed origin and no Prompt Variable", () => {
     const { errors } = toDocument({ ...toDraft({ ...document, allowedOrigins: [] }), access: "noBackend" });
     expect(errors).toEqual({

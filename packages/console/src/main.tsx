@@ -12,6 +12,7 @@ import "./shell.css";
 import "./splash.css";
 import "./popovers.css";
 import "./assistants.css";
+import "./publicAssistant.css";
 import "./screens.css";
 import "./keysTable.css";
 import "./members.css";

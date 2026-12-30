@@ -33,9 +33,14 @@ export interface MessageOptions extends DeliveryOptions {
 
 export type StopResult = "cancelled" | "finished" | "idle" | "local";
 
+export interface BusyOutcome {
+  status: "busy";
+}
+
 export interface Conversation {
   conversationID: string;
   sendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome>;
+  trySendMessage: (text: string, options?: MessageOptions) => Promise<TurnOutcome | BusyOutcome>;
   addContextualUpdate: (text: string, signal?: AbortSignal) => Promise<void>;
   read: (signal?: AbortSignal) => Promise<ConversationRecord>;
   readHistory: (signal?: AbortSignal, options?: { observeStatus?: false }) => Promise<ConversationRecord>;
@@ -289,15 +294,17 @@ function staleRound(record: ConversationRecord, context: ConversationContext): T
  * marked with a problem keeps its error), and the model answers it; a round
  * that answer ends on is declined without running anything. A round whose
  * results Turn is still open is left alone. Answers undefined when there was
- * nothing to close; closed tells whether the service took the results.
+ * nothing to close; closed tells whether the service took the results, and
+ * record is the Conversation as read before the results were sent.
  */
-async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOptions): Promise<{ outcome: TurnOutcome; closed: boolean } | undefined> {
-  const round = staleRound(await target.fetchRecord(options.signal), target.context);
+async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOptions): Promise<{ outcome: TurnOutcome; closed: boolean; record: ConversationRecord } | undefined> {
+  const record = await target.fetchRecord(options.signal);
+  const round = staleRound(record, target.context);
   if (!round) {
     return undefined;
   }
   if (chain.stopped) {
-    return { outcome: cancelledBeforeSending, closed: false };
+    return { outcome: cancelledBeforeSending, closed: false, record };
   }
   let closed = false;
   const onEvent = (event: ConversationEvent) => {
@@ -316,7 +323,7 @@ async function closeStaleRound(target: Target, chain: Chain, options: DeliveryOp
       closed = true;
     },
   );
-  return { outcome, closed };
+  return { outcome, closed, record };
 }
 
 function isLocal(reason: StreamFailureReason | LocalFailureReason): reason is LocalFailureReason {
@@ -403,8 +410,17 @@ export function createConversationHandle(context: ConversationContext, conversat
     chain.outcome = new Promise<TurnOutcome>((resolve) => {
       settle = resolve;
     });
-    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored));
+    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored).then((outcome) => endedByStop(chain, options.signal, outcome)));
     return chain.outcome;
+  };
+  const endedByStop = async (chain: Chain, signal: AbortSignal | undefined, outcome: TurnOutcome): Promise<TurnOutcome> => {
+    if (outcome.status !== "failed" || !chain.stopped || transport.closing.aborted || signal?.aborted) {
+      return outcome;
+    }
+    if (outcome.reason === "aborted" || outcome.reason === "cancelled" || (await chain.confirmed) === "cancelled") {
+      return { ...outcome, endedBy: "endUser" };
+    }
+    return outcome;
   };
   const sendInChain = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run", onStored);
@@ -434,7 +450,7 @@ export function createConversationHandle(context: ConversationContext, conversat
     }
     return converse(target, request, options, chain, "run", onStored);
   };
-  return {
+  const handle: Conversation = {
     conversationID,
     readHistory: (signal, options = {}) => fetchRecord(signal, options.observeStatus),
     creationSettled: () => creationSettled(state),
@@ -488,6 +504,9 @@ export function createConversationHandle(context: ConversationContext, conversat
             () => aborted,
           );
           const closure = await closing;
+          if (closure && !closure.closed && closure.outcome.status === "failed" && closure.outcome.code === "publicAccessOff") {
+            return closure.record;
+          }
           if (closure && !closure.closed && closure.outcome.status === "failed" && isLocal(closure.outcome.reason)) {
             const { reason, httpStatus, code, retryAt, cause } = closure.outcome;
             throw new RequestFailed(reason, httpStatus, code, retryAt, cause);
@@ -548,7 +567,14 @@ export function createConversationHandle(context: ConversationContext, conversat
       void sending.finally(() => state.sending.delete(sending)).catch(() => undefined);
       return sending;
     },
+    trySendMessage: (text, options) => {
+      if (!ended && !transport.closing.aborted && !options?.signal?.aborted && (state.sending.size > 0 || state.chain !== undefined)) {
+        return Promise.resolve({ status: "busy" });
+      }
+      return handle.sendMessage(text, options);
+    },
   };
+  return handle;
 
   function sendOnce(text: string, options: MessageOptions, documentIDs: string[], onStored: () => void, stops: number, halt: AbortController): Promise<TurnOutcome> {
     let request: TurnDraft;

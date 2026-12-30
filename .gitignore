@@ -11,3 +11,4 @@ dist/
 .vercel/
 packages/docs/build/
 packages/docs/.docusaurus/
+packages/dapp/config.json

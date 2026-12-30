@@ -143,7 +143,7 @@ describe("a Conversation longer than the model's context", () => {
         return textReply("too late");
       },
     });
-    expect(await stack.conversation.sendMessage("slow")).toMatchObject({ status: "failed", reason: "modelFailed" });
+    expect(await stack.conversation.sendMessage("slow")).toMatchObject({ status: "failed", reason: "modelFailed", endedBy: "service" });
     expect(modelRequests(stack.fake).filter((request) => request.body.includes("slow"))).toHaveLength(2);
   });
 
@@ -153,13 +153,13 @@ describe("a Conversation longer than the model's context", () => {
     await stack.conversation.sendMessage(question(1));
     const before = modelRequests(stack.fake).length;
     stack.fake.set({ responder: () => overflow });
-    expect(await stack.conversation.sendMessage("too long twice")).toEqual({ status: "failed", reason: "contextTooLong" });
+    expect(await stack.conversation.sendMessage("too long twice")).toEqual({ status: "failed", reason: "contextTooLong", endedBy: "service" });
     expect(modelRequests(stack.fake)).toHaveLength(before + 2);
     const fresh = stack.client.startConversation();
-    expect(await fresh.sendMessage("too long alone")).toEqual({ status: "failed", reason: "contextTooLong" });
+    expect(await fresh.sendMessage("too long alone")).toEqual({ status: "failed", reason: "contextTooLong", endedBy: "service" });
     expect(modelRequests(stack.fake)).toHaveLength(before + 3);
     stack.fake.set({ responder: () => ({ status: 400, body: '{"error":{"message":"max_tokens is too large"}}' }) });
-    expect(await stack.conversation.sendMessage("bad request")).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect(await stack.conversation.sendMessage("bad request")).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(modelRequests(stack.fake)).toHaveLength(before + 4);
     const { entries } = await stack.conversation.read();
     expect(entries.filter((entry) => entry.kind === "turnFailed").map((entry) => entry.kind === "turnFailed" && entry.reason)).toEqual(["contextTooLong", "modelUnavailable"]);
@@ -178,7 +178,7 @@ describe("a Conversation longer than the model's context", () => {
       },
     });
     stack.client.registerTool("getBalance", () => ({ rows: "r".repeat(40_000) }));
-    expect(await stack.conversation.sendMessage("Everything")).toEqual({ status: "failed", reason: "contextTooLong" });
+    expect(await stack.conversation.sendMessage("Everything")).toEqual({ status: "failed", reason: "contextTooLong", endedBy: "service" });
     expect(modelRequests(stack.fake)).toHaveLength(1);
     expect((await stack.conversation.read()).entries.map((entry) => entry.kind)).toEqual(["endUserMessage", "toolCalls", "toolResults", "turnFailed"]);
     expect(await storedStart()).toBeNull();

@@ -1,6 +1,7 @@
 import type { Capabilities } from "@usewisp/embed-protocol/capabilities";
 import { describe, expect, it, vi } from "vitest";
 import {
+  busyDelay,
   checkedDocument,
   heldDocuments,
   InvalidDocument,
@@ -134,6 +135,7 @@ describe("documents in the SDK", () => {
       {
         status: "failed",
         reason: "refused",
+        endedBy: "service",
         httpStatus: 404,
         code: "documentNotFound",
       },
@@ -171,19 +173,22 @@ describe("documents in the SDK", () => {
       new Response(JSON.stringify({ error: "tooManyUnsentDocuments" }), { status: 409 }),
     ];
     const signals: (AbortSignal | undefined)[] = [];
-    const upload = vi.fn(async (_path: string, init: { signal?: AbortSignal }) => {
+    const calls: string[] = [];
+    const upload = vi.fn(async (path: string, init: { method?: string; signal?: AbortSignal }) => {
       signals.push(init.signal);
-      return answers.shift() ?? new Response(null, { status: 500 });
+      calls.push(`${init.method} ${path}`);
+      return answers.shift() ?? new Response(null, { status: 204 });
     });
     const target = { transport: { send: upload } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
     const first = prepared(firstID);
     const second = prepared(secondID);
-    const send = vi.fn(async (): Promise<TurnOutcome> => ({ status: "failed", reason: "refused", httpStatus: 404, code: "documentNotFound" }));
+    const send = vi.fn(async (): Promise<TurnOutcome> => ({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "documentNotFound" }));
     const signal = new AbortController().signal;
     expect(await sendWithDocuments(target, [first, second], send, signal)).toMatchObject({ status: "failed", httpStatus: 409, code: "tooManyUnsentDocuments" });
     expect(send).toHaveBeenCalledTimes(1);
     expect([first.documentID, second.documentID]).toEqual([firstID, secondID]);
-    expect(signals).toEqual([signal, signal]);
+    expect(signals).toEqual([signal, signal, undefined, undefined]);
+    expect(calls.slice(2)).toEqual(calls.slice(0, 2).map((call) => call.replace(/^PUT /, "DELETE ")));
   });
 
   it("keeps a document unsent when the message is refused before the service takes it, and refuses a document of another Conversation", async () => {
@@ -193,6 +198,7 @@ describe("documents in the SDK", () => {
       await sendWithDocuments(target, [notes], async () => ({
         status: "failed",
         reason: "refused",
+        endedBy: "service",
         httpStatus: 400,
         code: "invalidRequest",
       })),
@@ -262,7 +268,7 @@ describe("documents in the SDK", () => {
     vi.useFakeTimers();
     try {
       const send = vi.fn(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 4_000));
+        await new Promise((resolve) => setTimeout(resolve, 50_000));
         return new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 429 });
       });
       const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
@@ -270,9 +276,111 @@ describe("documents in the SDK", () => {
       uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f4").catch((error: unknown) => {
         settled = error;
       });
-      await vi.advanceTimersByTimeAsync(125_000);
+      await vi.advanceTimersByTimeAsync(200_000);
       expect(settled).toMatchObject({ code: "documentReaderBusy" });
-      expect(send).toHaveBeenCalledTimes(24);
+      expect(send).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends nothing more when a wait for busy readers ends past the two minutes, as in a tab that slept", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn(async () => new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 503 }));
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+      let settled: unknown;
+      uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000fa").catch((error: unknown) => {
+        settled = error;
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(send).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 180_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(settled).toMatchObject({ code: "documentReaderBusy" });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps sending an upload the service's readers refuse until a place frees, with a backoff of at most eight seconds", async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(1);
+    try {
+      const times: number[] = [];
+      const start = Date.now();
+      const send = vi.fn(async () => {
+        times.push(Date.now() - start);
+        if (Date.now() - start < 30_000) {
+          return new Response(JSON.stringify({ error: "documentReaderBusy" }), { status: 503 });
+        }
+        return new Response(JSON.stringify({ documentID: "00000000-0000-4000-8000-0000000000f9", name: "a.txt", mediaType: "text/plain", byteLength: 1, characters: 1, readable: true }), { status: 201 });
+      });
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+      const uploaded = uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f9");
+      await vi.advanceTimersByTimeAsync(40_000);
+      await expect(uploaded).resolves.toMatchObject({ name: "a.txt" });
+      expect(times).toEqual([0, 1_000, 3_000, 7_000, 15_000, 23_000, 31_000]);
+      random.mockReturnValue(0);
+      expect([busyDelay(3, undefined, 0), busyDelay(4, undefined, 0), busyDelay(10, undefined, 0)]).toEqual([4_000, 4_000, 4_000]);
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends an upload the Assistant's reads refuse again at most three times, after an exponential backoff with jitter", async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(1);
+    try {
+      const times: number[] = [];
+      const send = vi.fn(async () => {
+        times.push(Date.now());
+        return new Response(JSON.stringify({ error: "assistantDocumentReaderBusy" }), { status: 429 });
+      });
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+      let settled: unknown;
+      uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f7").catch((error: unknown) => {
+        settled = error;
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(settled).toMatchObject({ code: "assistantDocumentReaderBusy" });
+      expect(times.slice(1).map((time, index) => time - (times[index] ?? 0))).toEqual([1_000, 2_000, 4_000]);
+      random.mockReturnValue(0);
+      expect([busyDelay(0, undefined, 0), busyDelay(1, undefined, 0), busyDelay(2, undefined, 0)]).toEqual([500, 1_000, 2_000]);
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the Assistant's reads until the time the service gives, and stops waiting on an abort", async () => {
+    vi.useFakeTimers();
+    try {
+      const times: number[] = [];
+      const answers = [
+        new Response(JSON.stringify({ error: "assistantDocumentReaderBusy" }), { status: 429, headers: { "retry-after": "5" } }),
+        new Response(JSON.stringify({ documentID: "00000000-0000-4000-8000-0000000000d1", name: "a.txt", mediaType: "text/plain", byteLength: 1, characters: 1, readable: true }), { status: 201 }),
+      ];
+      const send = vi.fn(async () => {
+        times.push(Date.now());
+        return answers.shift() ?? new Response(JSON.stringify({ error: "assistantDocumentReaderBusy" }), { status: 429, headers: { "retry-after": "5" } });
+      });
+      const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+      const uploaded = uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000d1");
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(send).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(200);
+      await expect(uploaded).resolves.toMatchObject({ name: "a.txt" });
+      expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(5_000);
+      const controller = new AbortController();
+      const aborted = uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000d2", controller.signal).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(1_000);
+      controller.abort();
+      expect(await aborted).toMatchObject({ reason: "aborted" });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(send).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }
@@ -289,7 +397,7 @@ describe("documents in the SDK", () => {
       const send = vi.fn(async () => answers.shift() ?? new Response(null, { status: 500 }));
       const target = { transport: { send } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
       const uploaded = uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000dd");
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(3_000);
       await expect(uploaded).resolves.toMatchObject({ name: "a.txt" });
       expect(send).toHaveBeenCalledTimes(3);
       const refused = vi.fn(async () => new Response(JSON.stringify({ error: "tooManyUnsentDocuments" }), { status: 409 }));
@@ -297,6 +405,19 @@ describe("documents in the SDK", () => {
       expect(refused).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("gives up at once when the Assistant took all the attachment bytes of its day, with the time the budget comes back", async () => {
+    const retryAt = "2026-12-22T00:00:00.000Z";
+    const exhausted = vi.fn(async () => new Response(JSON.stringify({ error: "attachmentBudgetExhausted", retryAt }), { status: 429, headers: { "retry-after": "3600" } }));
+    const target = { transport: { send: exhausted } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
+    await expect(uploadDocument(target, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f5")).rejects.toMatchObject({ reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt });
+    expect(exhausted).toHaveBeenCalledTimes(1);
+    for (const body of [{ error: "attachmentBudgetExhausted", retryAt: "tomorrow" }, { error: "attachmentBudgetExhausted", retryAt: 1 }, { error: "attachmentBudgetExhausted" }]) {
+      const send = vi.fn(async () => new Response(JSON.stringify(body), { status: 429 }));
+      const failure = await uploadDocument({ ...target, transport: { send } as unknown as Transport }, new Blob(["a"]), "a.txt", "00000000-0000-4000-8000-0000000000f6").catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: "attachmentBudgetExhausted", retryAt: undefined });
     }
   });
 });

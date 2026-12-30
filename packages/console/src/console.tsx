@@ -29,20 +29,12 @@ import { createManagementAPI } from "./managementAPI.js";
 import { MembersScreen } from "./membersScreen.js";
 import { OperatorConsole } from "./operatorConsole.js";
 import { OrganizationConsole } from "./organizationConsole.js";
+import { verificationFor } from "./serviceVerification.js";
 import { RefreshProvider } from "./refresh.js";
 import { UnsavedEditsProvider } from "./unsavedEdits.js";
 import { Splash } from "./splash.js";
 
 export const memberTokenTemplate = "wisp-embed-console";
-
-const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-export function verificationFor(serviceURL: string): "off" | undefined {
-  if (loopbackHosts.has(new URL(serviceURL).hostname)) {
-    return "off";
-  }
-  return undefined;
-}
 
 function claimsOf(token: string): Record<string, unknown> {
   const [, payload = ""] = token.split(".");
@@ -338,6 +330,7 @@ function SignedInConsole({
     content = (
       <div key={organization.id} className="console-view">
         <OrganizationConsole
+          serviceURL={serviceURL}
           route={route}
           assistantSlot={assistantSlot}
           navigate={navigate}

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { verifierPurpose } from "../src/apiKeys.js";
-import { createKeyring, deriveKey, dstackRootKey, lengthPrefixed } from "../src/rootKey.js";
+import { createKeyring, deriveKey, dstackRootKey, holderHash, lengthPrefixed } from "../src/rootKey.js";
 import { sessionTokenPurpose } from "../src/sessionTokens.js";
 import { vectorEndUserHash, vectorEndUserID, vectorOrganizationID, vectorOrganizationKey, vectorRoot } from "./helpers/vectors.js";
+import vectors from "../../../docs/spec/browser-key-vectors.json" with { type: "json" };
 
 const otherOrganizationID = "0b9e3c7a-2f4d-4e1b-8a6c-5d7e9f0a1b2c";
 
@@ -39,6 +40,26 @@ describe("the root key derivations", () => {
     expect(groupHash).not.toEqual(keyring.endUserHash(vectorOrganizationID, vectorEndUserID));
     expect(keyring.usageGroupHash(otherOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
     expect(createKeyring(Buffer.alloc(32, 7)).usageGroupHash(vectorOrganizationID, vectorEndUserID)).not.toEqual(groupHash);
+  });
+
+  it("computes the digest and the holder of the spec vectors", () => {
+    const { holder } = vectors;
+    const digest = createKeyring(Buffer.from(holder.rootKey, "hex")).browserKeyDigest(holder.organizationID, holder.assistantID, Buffer.from(holder.endUserHash, "hex"), holder.publicKey);
+    const endUserHash = Buffer.from(holder.endUserHash, "hex");
+    expect([digest.toString("hex"), holderHash(endUserHash, digest).toString("hex"), holderHash(endUserHash, null).toString("hex")]).toEqual([holder.browserKeyDigest, holder.holderHash, holder.holderHashWithoutKey]);
+  });
+
+  it("derives the Browser Key digest from its own frozen label, and the holder of a Conversation from it", () => {
+    const keyring = createKeyring(vectorRoot);
+    const assistantID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+    const endUserHash = Buffer.from(vectorEndUserHash, "hex");
+    const digest = keyring.browserKeyDigest(vectorOrganizationID, assistantID, endUserHash, "BPublicKeyOfTheBrowser");
+    expect(digest.toString("hex")).toBe("c5e8068b8438e8c1602ed57cc05e4ffe03ea081322c2f3ab37ad0f0849471d11");
+    expect(holderHash(endUserHash, digest).toString("hex")).toBe("326924ee92d93898a6935d782a881fcdbd208024e5ef8489b135deefaf9fcca1");
+    expect(holderHash(endUserHash, null)).toBe(endUserHash);
+    expect(keyring.browserKeyDigest(vectorOrganizationID, assistantID, endUserHash, "AnotherKey")).not.toEqual(digest);
+    expect(keyring.browserKeyDigest(otherOrganizationID, assistantID, endUserHash, "BPublicKeyOfTheBrowser")).not.toEqual(digest);
+    expect(keyring.browserKeyDigest(vectorOrganizationID, assistantID, Buffer.alloc(32), "BPublicKeyOfTheBrowser")).not.toEqual(digest);
   });
 
   it("takes the dstack root from one frozen path and only at 32 bytes", async () => {

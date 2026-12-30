@@ -109,7 +109,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack.fake.set({ scenario });
     const { events, outcome: result } = await send("Hi");
     const { partialText: _partialText, ...ended } = result as { partialText?: string };
-    expect(ended).toStrictEqual({ status: "failed", ...failure });
+    expect(ended).toStrictEqual({ status: "failed", endedBy: "service", ...failure });
     const terminals = events.filter((event) => event.kind === "turn.completed" || event.kind === "turn.failed");
     expect(terminals).toStrictEqual([{ seq: events.length, kind: "turn.failed", failure }]);
     expect(JSON.stringify(events)).not.toContain(errorMarker);
@@ -123,7 +123,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     const reasoning = { data: { choices: [{ index: 0, delta: { content: null, reasoning_content: `thinking ${errorMarker}` }, finish_reason: null }] } };
     stack.fake.set({ responder: () => [reasoning, reasoning, { data: { choices: [{ index: 0, delta: { content: null }, finish_reason: "length" }] } }] });
     const { events, outcome } = await send("Think");
-    expect(outcome).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "outputTokenLimit" });
+    expect(outcome).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "outputTokenLimit" });
     expect(events.filter((event) => event.kind === "text.delta")).toEqual([]);
     expect(JSON.stringify(events)).not.toContain(errorMarker);
     const stored = (await stack.conversation.read()).entries.at(-1);
@@ -136,7 +136,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     stack.fake.set({ responder: () => [{ data: { choices: [{ index: 0, delta: { content: "Some" }, finish_reason: null }] } }, { data: { choices: [{ index: 0, delta: {}, finish_reason: "content_filter" }] } }] });
     const { outcome } = await send("Filtered");
-    expect(outcome).toStrictEqual({ status: "failed", reason: "modelFailed", detail: "responseInvalid", partialText: "Some" });
+    expect(outcome).toStrictEqual({ status: "failed", reason: "modelFailed", endedBy: "service", detail: "responseInvalid", partialText: "Some" });
   });
 
   it("starts the first token at the first reasoning delta, so the speed covers the reasoning tokens the provider counts", async () => {
@@ -158,7 +158,7 @@ describe("a Turn from the SDK through the service to the model", () => {
 
   it("fails as unreachable once no evaluated provider can be reached", async () => {
     stack = await startStack({ proxyURL: "http://127.0.0.1:1" });
-    expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect((await send("Hi")).outcome).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(stack.fake.requests.filter((request) => request.path === "/v1/chat/completions")).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe("a Turn from the SDK through the service to the model", () => {
 
   it("fails Turns modelUnavailable when the proxy refuses the service credential", async () => {
     stack = await startStack({ proxyServiceCredential: "wrong-service-credential-000000000000" });
-    expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable" });
+    expect((await send("one")).outcome).toEqual({ status: "failed", reason: "modelUnavailable", endedBy: "service" });
     expect(modelRequests(stack.fake).map((request) => request.authValid)).toEqual([false]);
   });
 
@@ -243,7 +243,7 @@ describe("a Turn from the SDK through the service to the model", () => {
         }
       },
     });
-    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
+    expect(await pending).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     await waitFor(async () => (await stack?.conversation.read())?.entries.length === 2);
     expect(stack.fake.disconnects()).toBe(0);
     const record = await stack.conversation.read();
@@ -261,7 +261,7 @@ describe("a Turn from the SDK through the service to the model", () => {
     stack = await startStack();
     const elsewhere = await postTurn(stack.service.url, turnPath("nobody", stack.conversation.conversationID), JSON.stringify({ message: { text: "Hi" } }), await stack.token());
     expect([elsewhere.status, await elsewhere.json()]).toEqual([401, { error: "unauthenticated" }]);
-    expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "refused", httpStatus: 400, code: "invalidRequest" });
+    expect(await stack.conversation.sendMessage("")).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 400, code: "invalidRequest" });
     await expect(stack.conversation.sendMessage(`${"é".repeat(8_192)}a`)).rejects.toMatchObject({ name: "InvalidMessage", reason: "textTooLong" });
     const tooLong = await postTurn(stack.service.url, turnPath(stack.assistant.assistantID, stack.conversation.conversationID), JSON.stringify({ message: { text: `${"é".repeat(8_192)}a` } }), await stack.token());
     expect([tooLong.status, ((await tooLong.json()) as { issues: unknown }).issues]).toEqual([400, [{ path: "message.text", message: "The message is longer than 16 KB" }]]);

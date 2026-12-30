@@ -19,7 +19,7 @@
     "copilot:setup": "tsx scripts/copilotSetup.ts",
     "test": "pnpm fetch-model && vitest run",
     "test:coverage": "pnpm fetch-model && vitest run --coverage",
-    "test:browser": "vitest run --config vitest.browser.config.ts"
+    "test:browser": "vitest run --config vitest.browser.config.ts && vitest run --config vitest.persistence.config.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.8",

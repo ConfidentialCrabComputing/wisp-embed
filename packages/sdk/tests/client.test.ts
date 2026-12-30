@@ -66,7 +66,7 @@ describe("a closed client", () => {
   it("refuses every request once the client is closed", async () => {
     const { client, calls } = clientAnswering([]);
     client.close();
-    await expect(client.startConversation().sendMessage("Hi")).resolves.toMatchObject({ status: "failed", reason: "aborted" });
+    await expect(client.startConversation().sendMessage("Hi")).resolves.toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
     await expect(client.listConversations()).rejects.toMatchObject({ reason: "aborted" });
     expect(calls()).toEqual([]);
   });

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { createServerClient } from "@usewisp/embed-server/serverClient";
 import type { TestProject } from "vitest/node";
 import { defaultChannelLimits } from "../../src/channelRoutes.js";
-import { createTestOrganization, testDocument, newClerkOrganizationID } from "../helpers/api.js";
+import { createTestOrganization, publicDocument, testDocument, newClerkOrganizationID } from "../helpers/api.js";
 import { startFakeProxy } from "../helpers/fakeProxy.js";
 import { serviceConfig, startTestService } from "../helpers/stack.js";
 import { markers } from "./markers.js";
@@ -83,7 +83,9 @@ function backendServer(handle: (path: string, body: Record<string, string>) => P
  * reached from the page's own origin through the config's middleware), a
  * stand-in for the Organization's backend that creates the Assistant and
  * mints Session Tokens through the server package, over that same forwarder,
- * and a second service whose handshake bucket holds a single token.
+ * a second forwarder with its own record for the browserKey Assistant, so its
+ * test checks its own exchanges while the others count theirs, and a second
+ * service whose handshake bucket holds a single token.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const running = process.env.WISP_BACKEND_URL;
@@ -107,6 +109,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
   process.env.WISP_FORWARDER_URL = serviceURL;
   const apiKey = (await createTestOrganization(service.url, "Browser", newClerkOrganizationID())).apiKey.key;
   const server = createServerClient({ serviceURL, apiKey, verification: "off" });
+  const keyBoundExchanges: WireExchange[] = [];
+  const keyBoundForwarder = recordingForwarder(service.url, keyBoundExchanges);
+  const keyBoundURL = `http://localhost:${await listen(keyBoundForwarder)}`;
+  const keyBoundServer = createServerClient({ serviceURL: keyBoundURL, apiKey, verification: "off" });
   const backend = backendServer(async (path, body) => {
     if (path === "/setup") {
       const prompt = { template: `${markers.prompt} for the {{plan}} plan.`, variables: ["plan"] };
@@ -115,6 +121,27 @@ export default async function setup(project: TestProject): Promise<() => Promise
         throw new Error("Creating the Assistant failed");
       }
       return { serviceURL, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
+    }
+    if (path === "/setupPublic") {
+      const created = await server.request({ method: "POST", path: "/v1/assistants", body: publicDocument({ allowedOrigins: [body.origin], prompt: { template: markers.prompt, variables: [] } }) });
+      if (!(created instanceof Response) || created.status !== 201) {
+        throw new Error("Creating the Assistant failed");
+      }
+      return { serviceURL, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
+    }
+    if (path === "/setupKeyBound") {
+      const prompt = { template: `${markers.prompt} for the {{plan}} plan.`, variables: ["plan"] };
+      const created = await keyBoundServer.request({ method: "POST", path: "/v1/assistants", body: testDocument({ access: "browserKey", allowedOrigins: [body.origin], prompt }) });
+      if (!(created instanceof Response) || created.status !== 201) {
+        throw new Error("Creating the Assistant failed");
+      }
+      return { serviceURL: keyBoundURL, assistantID: ((await created.json()) as { assistantID: string }).assistantID };
+    }
+    if (path === "/keyBoundToken") {
+      return keyBoundServer.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: body.endUserID ?? markers.endUser, promptVariables: { plan: markers.variable } });
+    }
+    if (path === "/keyBoundRecorded") {
+      return { exchanges: keyBoundExchanges, secrets: [apiKey] };
     }
     if (path === "/setupCancelling") {
       const created = await stallingServer.request({ method: "POST", path: "/v1/assistants", body: testDocument({ allowedOrigins: [body.origin], cancelOnDisconnect: true }) });
@@ -127,7 +154,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
       return stallingServer.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: markers.endUser });
     }
     if (path === "/token") {
-      return server.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: markers.endUser, promptVariables: { plan: markers.variable } });
+      return server.mintSessionToken({ assistantID: body.assistantID ?? "", endUserID: body.endUserID ?? markers.endUser, promptVariables: { plan: markers.variable } });
     }
     return { exchanges, secrets: [apiKey] };
   });
@@ -138,11 +165,14 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide("busyServiceURL", busyService.url);
   return async () => {
     server.close();
+    keyBoundServer.close();
     stallingServer.close();
     backend.closeAllConnections();
     forwarder.closeAllConnections();
+    keyBoundForwarder.closeAllConnections();
     backend.close();
     forwarder.close();
+    keyBoundForwarder.close();
     await service.close();
     await busyService.close();
     await stallingService.close();

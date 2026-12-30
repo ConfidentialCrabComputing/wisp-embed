@@ -27,6 +27,7 @@ import { consoleOrigin, memberIssuer } from "./memberTokens.js";
 import { passkeyRPID } from "./passkeys.js";
 import { withMessageID } from "./messageIDs.js";
 import { mintSessionToken, serviceFetch } from "./sealed.js";
+import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
 
@@ -54,7 +55,7 @@ export interface Stack {
   client: AssistantClient;
   conversation: Conversation;
   sdkRequests: { url: string; headers: string; body: string; responseHeaders: string }[];
-  innerRequests: { method: string; path: string }[];
+  innerRequests: { method: string; path: string; headers: Record<string, string> }[];
   promptVariables: Record<string, string>;
   token: () => Promise<string>;
   close: () => Promise<void>;
@@ -80,6 +81,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     retentionSweepMs: 60_000,
     channelLimits: defaultChannelLimits,
     organizationRequestAttempts: { perSecond: 1000, burst: 1000, maxPendingQuotes: 100 },
+    browserTokenIssuance: defaultBrowserTokenIssuance,
     dstackEndpoint: undefined,
     rootKey,
     operatorToken,
@@ -188,7 +190,7 @@ export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: S
   };
   const innerRequests: Stack["innerRequests"] = [];
   const service = await startTestService(serviceConfig(fake, overrides), log ?? collect, (request) => {
-    innerRequests.push({ method: request.method, path: new URL(request.url).pathname });
+    innerRequests.push({ method: request.method, path: new URL(request.url).pathname, headers: Object.fromEntries(request.headers) });
   }, options.readDocument);
   const organization = await createTestOrganization(service.url);
   await linkClerkOrganization(organization.organizationID, undefined, overrides.databaseURL ?? databaseURL);

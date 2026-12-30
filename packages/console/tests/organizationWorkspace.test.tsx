@@ -75,6 +75,7 @@ function service(
 function renderWith(client: FakeClient) {
   return render(
     <OrganizationConsole
+      serviceURL="https://embed.example.com"
       createClient={() => client}
       route={{ view: "assistants" }}
       navigate={() => undefined}
@@ -620,6 +621,7 @@ describe("the Organization workspace", () => {
     render(
       <StrictMode>
         <OrganizationConsole
+          serviceURL="https://embed.example.com"
           route={{ view: "assistants" }}
           navigate={() => undefined}
           createClient={() => {

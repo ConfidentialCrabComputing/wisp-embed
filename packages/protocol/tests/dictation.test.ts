@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dictationPath, dictationRetrySeconds } from "../src/dictation.js";
+import { budgetRetryAt, dictationPath, dictationRetrySeconds } from "../src/dictation.js";
 
 describe("dictation in the protocol", () => {
   it("reads a retry time from Retry-After in seconds or as an HTTP date, and refuses anything unusable or over a day", () => {
@@ -11,5 +11,13 @@ describe("dictation in the protocol", () => {
       expect(dictationRetrySeconds(unusable, arrivedAt), String(unusable)).toBeUndefined();
     }
     expect(dictationPath("a/b")).toBe("/v1/assistants/a%2Fb/dictations");
+  });
+
+  it("takes the reset of a spent allowance from the body, else from Retry-After, else none", () => {
+    const arrivedAt = Date.parse("2026-12-21T10:00:00.000Z");
+    expect(budgetRetryAt({ retryAt: "2026-12-22T00:00:00Z" }, "60", arrivedAt)).toBe("2026-12-22T00:00:00.000Z");
+    expect(budgetRetryAt({ retryAt: "soon" }, "60", arrivedAt)).toBe("2026-12-21T10:01:00.000Z");
+    expect(budgetRetryAt(undefined, "Mon, 21 Dec 2026 10:00:09 GMT", arrivedAt)).toBe("2026-12-21T10:00:09.000Z");
+    expect(budgetRetryAt({}, null, arrivedAt)).toBeUndefined();
   });
 });

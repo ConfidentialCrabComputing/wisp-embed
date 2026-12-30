@@ -113,7 +113,7 @@ describe("a side Conversation", () => {
     const side = await act(() => controls.startSideConversation());
     unmount();
     await expect(controls.startSideConversation()).rejects.toEqual(new RequestFailed("aborted"));
-    expect(await side.sendMessage("Read this")).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(await side.sendMessage("Read this")).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(turnPaths(service)).toEqual([]);
   });
 
@@ -201,7 +201,7 @@ describe("a side Conversation", () => {
     const { result, replace } = switchable(first);
     const before = await act(() => result.current.startSideConversation());
     replace(second);
-    expect(await before.sendMessage("Read this")).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(await before.sendMessage("Read this")).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
     await expect(before.prepareDocument(new Blob(["notes"], { type: "text/plain" }), "notes.txt")).rejects.toEqual(new RequestFailed("aborted"));
     const after = await act(() => result.current.startSideConversation());
     expect(await act(() => after.sendMessage("Read this"))).toEqual({ status: "completed", text: "On the next client" });

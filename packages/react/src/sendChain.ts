@@ -1,5 +1,7 @@
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { ConversationRecord } from "@usewisp/embed-protocol/conversation";
+import { isSessionTokenSourceError } from "@usewisp/embed-sdk/client";
+import type { SessionTokenSourceError } from "@usewisp/embed-sdk/client";
 import type { Conversation } from "@usewisp/embed-sdk/conversation";
 import { isMissing, isRetryable, maxBackoffMs, pause, pollMs } from "./retries.js";
 import { RequestFailed } from "@usewisp/embed-sdk/transport";
@@ -40,7 +42,18 @@ export function isAborted(error: unknown): boolean {
   return error instanceof RequestFailed && error.reason === "aborted";
 }
 
+export function tokenSourceErrorOf(value: unknown): SessionTokenSourceError | undefined {
+  if (typeof value === "object" && value !== null && "cause" in value && isSessionTokenSourceError(value.cause)) {
+    return value.cause;
+  }
+  return undefined;
+}
+
 export function describeFailure(error: unknown): string {
+  const source = tokenSourceErrorOf(error);
+  if (source) {
+    return source.kind;
+  }
   if (error instanceof RequestFailed) {
     return error.code ?? error.reason;
   }
@@ -103,7 +116,14 @@ async function storedHistory(host: SendHost, current: () => boolean, target: Ses
  * that history does not hold yet.
  */
 async function reconcile(host: SendHost, current: () => boolean, target: Session, conversation: Conversation, send: number, live: LiveSend): Promise<void> {
-  const record = await storedHistory(host, current, target, conversation, send, live);
+  let record: ConversationRecord | undefined;
+  try {
+    record = await storedHistory(host, current, target, conversation, send, live);
+  } finally {
+    if (target.unsettledSend === send) {
+      target.unsettledSend = undefined;
+    }
+  }
   if (!record || !current() || !host.newest(send)) {
     return;
   }
@@ -122,7 +142,7 @@ async function reconcile(host: SendHost, current: () => boolean, target: Session
  * before it goes out leaves the others as they were. Nothing of a send
  * changes what is shown once its session ended or its client was replaced.
  */
-export async function sendMessage(host: SendHost, target: Session, conversation: Conversation, text: string, images: Blob[], documents: PreparedDocument[]): Promise<TurnOutcome> {
+export async function sendMessage(host: SendHost, target: Session, conversation: Conversation, text: string, images: Blob[], documents: PreparedDocument[], settled: () => void): Promise<TurnOutcome> {
   const attachment = host.attachment();
   const current = () => host.current(target, attachment);
   const sameSession = () => host.current(target, host.attachment());
@@ -131,6 +151,7 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
   const live: LiveSend = { key: host.localKey(), calls: [], reply: "", deliveries: [], turns: [], owning: true };
   const user: Message = {
     key: live.key,
+    source: "currentClient",
     role: "user",
     text,
     images: images.map((image, position) => ({ mediaType: image.type, byteLength: image.size, position })),
@@ -169,11 +190,16 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
     try {
       outcome = await conversation.sendMessage(text, { images, documents, onEvent, signal: target.abort.signal });
     } catch (error) {
+      settled();
       if (sameSession()) {
         host.show({ messages: host.snapshot().messages.filter((message) => message.key !== user.key) });
       }
       throw error;
     }
+    if (outcome.status === "failed" && current() && host.newest(send)) {
+      target.unsettledSend = send;
+    }
+    settled();
     if (send === 0 && sameSession()) {
       host.show({ messages: host.snapshot().messages.filter((message) => message.key !== user.key) });
     }
@@ -190,6 +216,7 @@ export async function sendMessage(host: SendHost, target: Session, conversation:
     }
     return outcome;
   } finally {
+    settled();
     target.pending.delete(user.key);
     if (current()) {
       host.running(-1);

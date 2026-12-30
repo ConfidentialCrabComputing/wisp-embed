@@ -7,7 +7,7 @@ sidebar_label: "Client Tools"
 
 A Client Tool is a function of your page that the model may ask to run. This is how an Assistant does things: reads an order, fills a form, creates a task, draws on a chart.
 
-The model only asks. Your code runs the function in the End User's browser, in the End User's own session, and your API checks permissions as it always does. Wisp Embed runs no tool and reaches none of your systems. So you decide what is safe to offer, one function at a time.
+The model only asks. Your code runs the function in the End User's browser, in the End User's own session, and your API checks permissions as it always does. Wisp Embed runs no tool and reaches none of your systems. So you decide what is safe to offer, one function at a time. A page without a backend has no signed-in End User for your API to check: [On a page without a backend](#on-a-page-without-a-backend) says what applies then.
 
 ## 1. Define the tool on the Assistant
 
@@ -41,7 +41,9 @@ A precise description and a strict schema are the best ways to get correct calls
 ```tsx
 useConversationClientTool("createTask", async (args, { signal }) => {
   const task = taskDraftOf(args);
-  if (!(await props.confirmTask(task, signal))) {
+  const accepted = await props.confirmTask(task, signal);
+  signal.throwIfAborted();
+  if (!accepted) {
     throw new ToolDeclined();
   }
   return props.createTask(task, signal);
@@ -53,9 +55,96 @@ useConversationClientTool("createTask", async (args, { signal }) => {
 - **Return** any JSON value: the model reads it as the result.
 - **Throw** an error: the model reads its message and can explain or try again.
 - **Throw `ToolDeclined`** when the End User refuses: the model learns that nothing was done.
-- **`signal`** is aborted when the call times out or the End User sends a new message. Pass it to your `fetch`.
+- **`signal`** is aborted when the call stops: it times out, or the End User sends a new message, for example. Pass it to your `fetch` and to your confirmation, and check it after the confirmation, as in [Confirm with the call's signal](#confirm-with-the-calls-signal).
 
 Register each name once, in a component that stays mounted while the panel is open. A tool with no handler in the page answers the model with an error.
+
+### Confirm with the call's signal
+
+A confirmation waits for the End User, often after a lookup that builds the card. The call can stop at any moment of that wait: it times out, the End User sends a new message or stops the reply, the page starts another Conversation, or the provider unmounts. Then `signal` is aborted. A listener added to a signal that is already aborted never runs, so a card shown late stays on screen for a call that is over. Its answer counts for nothing, and accepting it still creates the task when `createTask` does not pass `signal` on.
+
+This helper shows a confirmation and settles with the answer. It checks `signal.aborted` before it shows anything, adds its listener with `{ once: true }` before it shows the card, hides the card when the signal aborts, and removes its listener once the End User answers. Your `show` function must throw before it puts anything on screen, and the hide function it returns must not throw:
+
+```tsx
+export function confirmWithSignal(show: (answer: (accepted: boolean) => void) => () => void, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    let settled = false;
+    let hide = () => {};
+    const settle = (finish: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      signal.removeEventListener("abort", stop);
+      finish();
+      hide();
+    };
+    const stop = () => settle(() => reject(signal.reason));
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      hide = show((accepted) => settle(() => resolve(accepted)));
+    } catch (error) {
+      settle(() => reject(error));
+      return;
+    }
+    if (settled) {
+      hide();
+    }
+  });
+}
+```
+
+The handler reads the project first, then asks. This block and the one above are excerpts of `packages/react/examples/taskConfirmation.tsx`, which also has the types, the imports and the card. It calls `signal.throwIfAborted()` after each `await`, so a call that stopped during the lookup or during the confirmation creates nothing, even with a confirmation step that does not check `signal` itself:
+
+```tsx
+export function useTaskCards() {
+  const [cards, setCards] = useState<TaskCard[]>([]);
+  const nextCardID = useRef(0);
+  const confirmTask = useCallback(
+    (task: TaskDraft, project: Project, signal: AbortSignal) =>
+      confirmWithSignal((answer) => {
+        nextCardID.current += 1;
+        const card: TaskCard = { cardID: nextCardID.current, task, project, answer };
+        setCards((shown) => [...shown, card]);
+        return () => setCards((shown) => shown.filter((other) => other.cardID !== card.cardID));
+      }, signal),
+    [],
+  );
+  return { cards, confirmTask };
+}
+
+export function TaskTools(props: TaskToolProps) {
+  const { cards, confirmTask } = useTaskCards();
+
+  useConversationClientTool("createTask", async (args, { signal }) => {
+    const task = taskDraftOf(args);
+    const project = await props.readProject(task.projectID, signal);
+    signal.throwIfAborted();
+    const accepted = await confirmTask(task, project, signal);
+    signal.throwIfAborted();
+    if (!accepted) {
+      throw new ToolDeclined();
+    }
+    return props.createTask(task, signal);
+  });
+
+  return (
+    <>
+      {cards.map((card) => (
+        <TaskConfirmation key={card.cardID} card={card} />
+      ))}
+    </>
+  );
+}
+```
+
+- **One card per call.** Up to five calls of one round can wait for the End User at the same time, so the page keeps a list of cards, not one.
+- **Throw, do not finish the work.** After a stop, a result returned within two seconds is still kept, as [How a call ends](#how-a-call-ends) says. A task created after the stop could reach the model as if the End User had confirmed it in time. A throw keeps the outcome of the stop, so the model offers to check instead. If the stop comes while `createTask` runs, `createTask` decides: a request that `signal` aborts ends the call with the outcome of the stop, and a result that still arrives within the two seconds is kept, because the task exists.
+- **The card itself** is `TaskConfirmation`, a group with the real title and `projectID` of the call, the project's name, and two buttons. The whole file is `packages/react/examples/taskConfirmation.tsx` in the repository.
 
 ## 3. Follow the rules
 
@@ -65,6 +154,16 @@ The service cannot check these, and each one matters. The reasons are in the [in
 - **Call your own API as the End User.** Your API checks permissions on every call. The tool list and the prompt are not permission checks.
 - **Return only what the model needs.** Whatever the model reads can appear in its answer.
 - **A read-only tool sends its arguments nowhere but your own API.** No third-party search, analytics or logging.
+
+## On a page without a backend
+
+On a public Assistant (`noBackend` mode), no backend signs the End User in. Your API cannot check the permissions of an End User it does not know, so the rule "Call your own API as the End User" has nothing to check. These apply instead:
+
+- **The service still checks the arguments.** Every call is checked against the tool's JSON Schema before your code runs. The service does not run your handler and checks no permission.
+- **Offer only what any visitor may do.** A handler runs with the rights of the page, which are the same for every visitor. Anyone can make the model call any declared tool with any arguments that fit its schema, from your page or from a script with a Browser Key of its own.
+- **Your API treats the call as anonymous.** A handler that calls an API of yours reaches it as any public request does. That API applies its own rules to an anonymous caller and returns only what any visitor may read.
+- **Prefer tools that read public data or change only the page**, such as filling a form or drawing a chart. In the [dapp example](static-sites.md#the-dapp-example), `getPortfolio` takes no arguments and reads only the public balance of the wallet connected in the page.
+- **The other rules stay.** Confirm every change on a card, return only what the model needs, and keep the arguments of a read-only tool away from third-party search, analytics and logging.
 
 ## How a call ends
 
@@ -95,6 +194,20 @@ When the End User sends a new message during a round, the running handlers are s
 
 The limit counts the calls that the page waits for. A handler that ignores its `signal` can keep running after its call is stopped. After a timeout, its place goes to the next call two seconds later. Stop your work when the signal aborts, so that no more than five handlers of one round work at the same time.
 
+### Refuse a send while a reply runs
+
+A message sent during a reply waits for it, and stops its running round as described above. To refuse the second message instead, send with `trySendUserMessage(text, { images?, documents? })` of `useConversation()` or `useConversationControls()`. It decides when you call it, not from the last render. So two sends in the same event cannot both pass, as they can behind a check of `isReplying` or `status`. It resolves `{ status: "busy" }` at once when:
+
+- a message of the open Conversation is on its way: it waits, uploads, streams its answer or runs its Client Tool rounds, or its answer failed, a Stop that only the page could make included, until the history shows that its Turn ended. A history read that fails without a retry ends that wait too, with the `error` status, and so do a newer `sendUserMessage()`, a `startSession()` and a provider that attaches a new client, which reads the history again;
+- the open Conversation loads its messages, or follows a reply that it found running when it opened, from another tab for example. A reply that another tab starts later is not seen;
+- `resumeLatestConversation()` runs, or a `sendUserMessage()` waits for it.
+
+A refused send sends nothing, checks nothing and stops nothing. `{ status: "busy" }` is not a failed Turn and not the `busy` reason of a failed outcome, which is a busy service: it sets no `error` status, calls no `onError` and adds no message. In every other case, `trySendUserMessage()` works like `sendUserMessage()`, and throws the same way before `startSession()`. A Contextual Update that waits does not make the Conversation busy. A Conversation whose messages cannot load stays busy while the read is tried again: `status` then tells why.
+
+With the [JavaScript SDK](javascript-sdk.md), `conversation.trySendMessage(text, options?)` refuses the same way for the work of its client: a message of that client for that Conversation that is on its way, or a stale round that `read()` closes, from the moment the close starts. While `read()` still fetches the record, nothing is refused. It does not see a reply that another tab or device runs.
+
+`trySendUserMessage()` and `trySendMessage()` need `@usewisp/embed-react` and `@usewisp/embed-sdk` 0.5.0 or later.
+
 ## Show the calls
 
 A round appears in `messages` as an item with `role: "tools"`:
@@ -105,18 +218,21 @@ export function MessageRow({ message }: { message: Message }) {
     return <p>{message.text}</p>;
   }
   return (
-    <ul>
-      {message.calls.map((call) => (
-        <li key={call.callID}>
-          {call.name}: {call.outcome?.status ?? "running"}
-        </li>
-      ))}
-    </ul>
+    <div>
+      {message.text !== "" && <p>{message.text}</p>}
+      <ul>
+        {message.calls.map((call) => (
+          <li key={call.callID}>
+            {call.name}: {call.outcome?.status ?? "running"}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 ```
 
-Each call carries its `name`, its `arguments` and, once it ended, its `outcome`. `Message` comes from `@usewisp/embed-react/conversationStore`.
+`text` is what the model wrote before it asked for the calls: show it above them. Each call carries its `name`, its `arguments` and, once it ended, its `outcome`. `Message` comes from `@usewisp/embed-react/conversationStore`. For every field and a complete transcript, see [Render the transcript](transcript.md).
 
 ## Bounds
 

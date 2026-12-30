@@ -15,19 +15,24 @@ export interface StatusInputs {
   session: boolean;
   loading: boolean;
   failure?: string;
+  tokenSourceFailure?: string;
 }
 
 const fromClient: Partial<Record<ClientStatus["state"], ConversationStatus>> = { limit: "limit", unavailable: "unavailable", attestationFailed: "attestation_failed" };
 
 /*
- * The status shown for the client and the session: what the client last
- * learned about the service comes first (a failed verification for good,
- * then a limit or an unavailable service until a success), then a session
- * reading its history, then the last operation's own failure, then whether a
- * session is open.
+ * The status shown for the client and the session: a failed verification
+ * for good comes first, then the failure of the token source, which no
+ * request of the service can clear, then what the client last learned about
+ * the service (a limit or an unavailable service until a success), then a
+ * session reading its history, then the last operation's own failure, then
+ * whether a session is open.
  */
 export function statusOf(inputs: StatusInputs): StatusValue {
   const client = inputs.client ?? { state: "ok" };
+  if (inputs.tokenSourceFailure && client.state !== "attestationFailed") {
+    return { status: "error", message: inputs.tokenSourceFailure };
+  }
   const shown = fromClient[client.state];
   if (shown === "limit") {
     return { status: shown, retryAt: client.retryAt, limitScope: client.limitScope };

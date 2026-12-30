@@ -177,7 +177,7 @@ describe("a session across clients and reopenings", () => {
       sent = other.result.current.sendUserMessage("Hi").catch((error: unknown) => error);
     });
     other.unmount();
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
   });
 
   it("settles a Contextual Update waiting for a reopened history once the provider unmounts", async () => {

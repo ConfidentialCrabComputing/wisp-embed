@@ -405,8 +405,17 @@ export function createConversationHandle(context: ConversationContext, conversat
     chain.outcome = new Promise<TurnOutcome>((resolve) => {
       settle = resolve;
     });
-    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored));
+    settle(sendInChain(request, { ...options, signal: anySignal(options.signal, chain.local.signal) }, chain, onStored).then((outcome) => endedByStop(chain, options.signal, outcome)));
     return chain.outcome;
+  };
+  const endedByStop = async (chain: Chain, signal: AbortSignal | undefined, outcome: TurnOutcome): Promise<TurnOutcome> => {
+    if (outcome.status !== "failed" || !chain.stopped || transport.closing.aborted || signal?.aborted) {
+      return outcome;
+    }
+    if (outcome.reason === "aborted" || outcome.reason === "cancelled" || (await chain.confirmed) === "cancelled") {
+      return { ...outcome, endedBy: "endUser" };
+    }
+    return outcome;
   };
   const sendInChain = async (request: TurnDraft, options: DeliveryOptions, chain: Chain, onStored: () => void): Promise<TurnOutcome> => {
     const outcome = await converse(target, request, options, chain, "run", onStored);

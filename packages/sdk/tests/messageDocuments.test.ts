@@ -135,6 +135,7 @@ describe("documents in the SDK", () => {
       {
         status: "failed",
         reason: "refused",
+        endedBy: "service",
         httpStatus: 404,
         code: "documentNotFound",
       },
@@ -181,7 +182,7 @@ describe("documents in the SDK", () => {
     const target = { transport: { send: upload } as unknown as Transport, assistantID: "a", conversationID, uploads: uploadSlots() };
     const first = prepared(firstID);
     const second = prepared(secondID);
-    const send = vi.fn(async (): Promise<TurnOutcome> => ({ status: "failed", reason: "refused", httpStatus: 404, code: "documentNotFound" }));
+    const send = vi.fn(async (): Promise<TurnOutcome> => ({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 404, code: "documentNotFound" }));
     const signal = new AbortController().signal;
     expect(await sendWithDocuments(target, [first, second], send, signal)).toMatchObject({ status: "failed", httpStatus: 409, code: "tooManyUnsentDocuments" });
     expect(send).toHaveBeenCalledTimes(1);
@@ -197,6 +198,7 @@ describe("documents in the SDK", () => {
       await sendWithDocuments(target, [notes], async () => ({
         status: "failed",
         reason: "refused",
+        endedBy: "service",
         httpStatus: 400,
         code: "invalidRequest",
       })),

@@ -58,7 +58,7 @@ The SDK checks every image before it sends anything. A refused message throws `I
 - The budget has no share per End User. One Browser Key can take the whole day, and every visitor's images are then refused until UTC midnight. Text still works.
 - No route gives the bytes used today. See [Monitor the caps](usage-and-limits.md#monitor-the-caps).
 
-When the service refuses the images, `sendUserMessage` resolves with `{ status: "failed", reason: "refused", code, httpStatus }`. The message is not stored.
+When the service refuses the images, `sendUserMessage` resolves with `{ status: "failed", reason: "refused", endedBy: "service", code, httpStatus }`. The message is not stored.
 
 | `code` | Status | Meaning | Tell the End User |
 |---|---|---|---|

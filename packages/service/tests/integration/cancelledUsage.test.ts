@@ -103,7 +103,7 @@ async function capTokensPerDay(assistantID: string, tokensPerDay: number): Promi
  */
 async function cancelsUntilLimited(assistantID: string, open: () => Conversation, stop: (conversation: Conversation) => Promise<{ outcome: unknown; held: number }>): Promise<unknown[]> {
   const first = await stop(open());
-  expect(first.outcome).toEqual({ status: "failed", reason: "cancelled" });
+  expect(first.outcome).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
   const [estimate] = await recorded(assistantID);
   expect(estimate).toEqual({ inputTokens: expect.any(Number), outputTokens: 0, estimated: true });
   const inputTokens = estimate?.inputTokens ?? 0;
@@ -126,14 +126,14 @@ describe("a Turn of an Assistant without a backend, cancelled before the proxy's
     stack.fake.set({ scenario: "stall", deltas: [], frameDelayMs: 20_000 });
     const { assistantID, open } = await publicClient();
     const outcomes = await cancelsUntilLimited(assistantID, open, (conversation) => sendAndStop(conversation, assistantID, requestLeft(modelRequests(stack.fake).length)));
-    expect(outcomes).toEqual([{ status: "failed", reason: "cancelled" }, { status: "limit", scope: "assistantDay", retryAt: expect.any(String) }]);
+    expect(outcomes).toEqual([{ status: "failed", reason: "cancelled", endedBy: "endUser" }, { status: "limit", scope: "assistantDay", retryAt: expect.any(String) }]);
   });
 
   it("before its model request left counts an estimate too, so repeated sends and Stops end in turn.limit", { timeout: 60_000 }, async () => {
     stack = await startStack();
     const { assistantID, open } = await publicClient();
     const outcomes = await withKnowledgeStalled(assistantID, () => cancelsUntilLimited(assistantID, open, (conversation) => sendAndStop(conversation, assistantID, stillPreparing)));
-    expect(outcomes).toEqual([{ status: "failed", reason: "cancelled" }, { status: "limit", scope: "assistantDay", retryAt: expect.any(String) }]);
+    expect(outcomes).toEqual([{ status: "failed", reason: "cancelled", endedBy: "endUser" }, { status: "limit", scope: "assistantDay", retryAt: expect.any(String) }]);
     expect(modelRequests(stack.fake)).toEqual([]);
   });
 });
@@ -143,7 +143,7 @@ describe("a Turn of an Assistant with a backend, cancelled before the proxy's me
     stack = await startStack();
     const { assistantID } = stack.assistant;
     const { outcome } = await withKnowledgeStalled(assistantID, () => sendAndStop(stack.conversation, assistantID, stillPreparing));
-    expect([outcome, modelRequests(stack.fake), await recorded(assistantID)]).toEqual([{ status: "failed", reason: "cancelled" }, [], []]);
+    expect([outcome, modelRequests(stack.fake), await recorded(assistantID)]).toEqual([{ status: "failed", reason: "cancelled", endedBy: "endUser" }, [], []]);
   });
 
   it("records an estimate once its model request left", { timeout: 60_000 }, async () => {
@@ -151,7 +151,7 @@ describe("a Turn of an Assistant with a backend, cancelled before the proxy's me
     stack.fake.set({ scenario: "stall", deltas: [], frameDelayMs: 20_000 });
     const { assistantID } = stack.assistant;
     const { outcome } = await sendAndStop(stack.conversation, assistantID, requestLeft(0));
-    expect([outcome, await recorded(assistantID)]).toEqual([{ status: "failed", reason: "cancelled" }, [{ inputTokens: expect.any(Number), outputTokens: 0, estimated: true }]]);
+    expect([outcome, await recorded(assistantID)]).toEqual([{ status: "failed", reason: "cancelled", endedBy: "endUser" }, [{ inputTokens: expect.any(Number), outputTokens: 0, estimated: true }]]);
   });
 });
 
@@ -170,7 +170,7 @@ describe("a Turn stopped while the model reasons, before the provider reports us
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       return true;
     });
-    expect(outcome).toEqual({ status: "failed", reason: "cancelled" });
+    expect(outcome).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
     return recorded(stack.assistant.assistantID);
   }
 

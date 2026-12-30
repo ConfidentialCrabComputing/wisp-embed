@@ -133,7 +133,7 @@ There is no call that deletes or replaces a stored Browser Key.
 
 ### Session Token refusals and retry times
 
-Without a backend, the client gets its Session Token from the service. A mint that the service refuses becomes the outcome of the request that needed the token. `sendMessage` resolves `{ status: "failed", reason: "refused", httpStatus, code, retryAt? }`, and the other calls reject with a `RequestFailed` (from `@usewisp/embed-sdk/transport`) that has the same fields.
+Without a backend, the client gets its Session Token from the service. A mint that the service refuses becomes the outcome of the request that needed the token. `sendMessage` resolves `{ status: "failed", reason: "refused", endedBy: "service", httpStatus, code, retryAt? }`, and the other calls reject with a `RequestFailed` (from `@usewisp/embed-sdk/transport`) that has the same fields.
 
 | Refusal | What the client does |
 |---|---|

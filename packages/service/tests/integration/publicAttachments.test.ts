@@ -96,7 +96,7 @@ describe("the attachments of a public Assistant", () => {
     expect(await conversation.sendMessage("Look", { images: [image()] })).toMatchObject({ status: "completed" });
     await expect(conversation.prepareDocument(new Blob(["Eleven byte"]), "notes.txt")).rejects.toMatchObject({ reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: await nextUTCMidnight() });
     const other = browserKeyClient(assistantID).startConversation();
-    expect(await other.sendMessage("Look again", { images: [image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: await nextUTCMidnight() });
+    expect(await other.sendMessage("Look again", { images: [image()] })).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 429, code: "attachmentBudgetExhausted", retryAt: await nextUTCMidnight() });
     expect(await documentStates(conversation.conversationID)).toEqual([]);
     expect(await chargedBytes(assistantID)).toBe(invoicePNG.length);
     expect(await other.sendMessage("Just text")).toMatchObject({ status: "completed", text: "Seen" });
@@ -109,7 +109,7 @@ describe("the attachments of a public Assistant", () => {
     const assistantID = await publicAssistant({ attachmentBytesPerDay: budget, concurrentDocumentReads: 2 });
     const conversation = browserKeyClient(assistantID).startConversation();
     await expect(conversation.prepareDocument(new Blob(["x".repeat(budget + 1)]), "notes.txt")).rejects.toMatchObject({ reason: "documentTooLarge" });
-    expect(await conversation.sendMessage("Look", { images: [image(), image()] })).toMatchObject({ status: "failed", reason: "refused", httpStatus: 409, code: "attachmentExceedsAssistantBudget" });
+    expect(await conversation.sendMessage("Look", { images: [image(), image()] })).toMatchObject({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 409, code: "attachmentExceedsAssistantBudget" });
     expect(await chargedBytes(assistantID)).toBe(0);
     expect(await conversation.sendMessage("Just text")).toMatchObject({ status: "completed" });
   });
@@ -147,7 +147,7 @@ describe("the attachments of a public Assistant", () => {
     const sent = cancelled.sendMessage("Read the memo", { documents: [memo] });
     await waitFor(async () => (await documentStates(cancelled.conversationID)).includes("sent"), 10_000);
     expect(await cancelled.stop()).toBe("cancelled");
-    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "cancelled", endedBy: "endUser" });
     stack.fake.set({ scenario: "reply", deltas: ["Seen"] });
     expect(await documentStates(cancelled.conversationID)).toEqual(["sent"]);
     await cancelled.delete();

@@ -10,6 +10,7 @@ import { InvalidDocument } from "@usewisp/embed-sdk/messageDocuments";
 import type { PreparedDocument } from "@usewisp/embed-sdk/messageDocuments";
 import { InvalidMessage } from "@usewisp/embed-sdk/messageImages";
 import { RequestFailed } from "@usewisp/embed-sdk/transport";
+import { classifyTurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import type { TurnOutcome } from "@usewisp/embed-sdk/turnStream";
 import { ConversationProvider } from "@usewisp/embed-react/conversationProvider";
 import type { Message, MessageImage } from "@usewisp/embed-react/conversationStore";
@@ -158,6 +159,32 @@ export function useLatestConversation(): (text: string) => Promise<TurnOutcome> 
       startSession();
     }
     return sendUserMessage(text);
+  };
+}
+
+export function useSendKeepingDraft(setDraft: (update: (current: string) => string) => void): (text: string) => Promise<void> {
+  const { sendUserMessage } = useConversationControls();
+  const putBack = (text: string) => setDraft((current) => current || text);
+  return async (text) => {
+    setDraft(() => "");
+    let outcome: TurnOutcome;
+    try {
+      outcome = await sendUserMessage(text);
+    } catch (error) {
+      putBack(text);
+      throw error;
+    }
+    if (outcome.status === "completed") {
+      return;
+    }
+    if (outcome.status === "limit") {
+      putBack(text);
+      return;
+    }
+    const { intended, sendAgainHelps } = classifyTurnOutcome(outcome);
+    if (!intended && sendAgainHelps) {
+      putBack(text);
+    }
   };
 }
 

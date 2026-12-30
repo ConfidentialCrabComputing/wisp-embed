@@ -310,6 +310,7 @@ describe("an Assistant's daily and monthly tokens", () => {
     expect(await conversation.sendMessage("Too big")).toEqual({
       status: "failed",
       reason: "refused",
+      endedBy: "service",
       httpStatus: 409,
       code: "turnExceedsAssistantBudget",
     });
@@ -328,6 +329,7 @@ describe("an Assistant's daily and monthly tokens", () => {
     ).toEqual({
       status: "failed",
       reason: "refused",
+      endedBy: "service",
       httpStatus: 409,
       code: "turnExceedsAssistantBudget",
     });
@@ -475,6 +477,7 @@ describe("an Assistant's daily and monthly tokens", () => {
     expect(await conversation.sendMessage("Balance?")).toMatchObject({
       status: "failed",
       reason: "refused",
+      endedBy: "service",
       httpStatus: 409,
       code: "turnExceedsAssistantBudget",
     });

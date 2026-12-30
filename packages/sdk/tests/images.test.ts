@@ -59,7 +59,7 @@ describe("images in a message", () => {
     const { urls, bodies, conversation } = scripted([() => new Response(null, { status: 503 }), completed("t1", "Long")]);
     await expect(conversation.sendMessage(`${"é".repeat(8_192)}a`)).rejects.toMatchObject({ name: "InvalidMessage", reason: "textTooLong" });
     expect(urls).toEqual([]);
-    expect(await conversation.sendMessage("Look", { images: [file(png, "image/png")] })).toEqual({ status: "failed", reason: "refused", httpStatus: 503 });
+    expect(await conversation.sendMessage("Look", { images: [file(png, "image/png")] })).toEqual({ status: "failed", reason: "refused", endedBy: "service", httpStatus: 503 });
     expect(urls).toHaveLength(1);
     expect(await conversation.sendMessage("é".repeat(8_192))).toEqual({ status: "completed", text: "Long" });
     expect(JSON.parse(bodies[1] ?? "")).toEqual({ message: { text: "é".repeat(8_192) } });
@@ -127,13 +127,13 @@ describe("an image message stopped", () => {
     const client = createAssistantClient({ serviceURL: "http://127.0.0.1:8787", assistantID: "a", getSessionToken: async () => ({ token: "wst_test", expiresIn: 900 }), fetch: sealedFetch(fetcher), verification: "off" });
     const conversation = client.openConversation("c");
     const images = [file(png, "image/png")];
-    expect(await conversation.sendMessage("Look", { images, signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "aborted" });
+    expect(await conversation.sendMessage("Look", { images, signal: AbortSignal.abort() })).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     expect(urls).toEqual([]);
     const controller = new AbortController();
     const pending = conversation.sendMessage("Look", { images, signal: controller.signal });
     await vi.waitFor(() => expect(urls).toHaveLength(1));
     controller.abort();
-    expect(await pending).toEqual({ status: "failed", reason: "aborted" });
+    expect(await pending).toEqual({ status: "failed", reason: "aborted", endedBy: "client" });
     client.close();
   });
 });

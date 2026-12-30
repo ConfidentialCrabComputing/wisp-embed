@@ -30,7 +30,7 @@ describe("Conversation.stop", () => {
       const sent = conversation.sendMessage("Hi", { onEvent: (event) => event.kind === "text.delta" && texts.push(event.text) });
       await waitFor(() => texts.length > 0);
       expect(await conversation.stop()).toBe("cancelled");
-      expect(await sent).toEqual({ status: "failed", reason: "cancelled", partialText: "Partial " });
+      expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser", partialText: "Partial " });
       expect(await conversation.stop()).toBe("idle");
       stack.fake.set({ scenario: "reply", deltas: ["Next"] });
       expect(await client.startConversation().sendMessage("Other")).toEqual({ status: "completed", text: "Next" });
@@ -49,7 +49,7 @@ describe("Conversation.stop", () => {
       const stops = [conversation.stop(), conversation.stop()];
       expect(stops[0]).toBe(stops[1]);
       expect(await Promise.all(stops)).toEqual(["cancelled", "cancelled"]);
-      expect(await sent).toEqual({ status: "failed", reason: "cancelled" });
+      expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
     } finally {
       client.close();
     }
@@ -67,7 +67,7 @@ describe("Conversation.stop", () => {
       const sent = conversation.sendMessage("Balance?");
       await waitFor(() => handlerSignal !== undefined);
       expect(await conversation.stop()).toBe("cancelled");
-      expect(await sent).toEqual({ status: "failed", reason: "cancelled" });
+      expect(await sent).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
       expect(handlerSignal?.aborted).toBe(true);
       expect(modelRequests(stack.fake)).toHaveLength(1);
       const record = await stored(conversation.conversationID);
@@ -88,8 +88,8 @@ describe("Conversation.stop", () => {
       await waitFor(() => modelRequests(stack.fake).length === 1);
       const queued = conversation.sendMessage("Second");
       expect(await conversation.stop()).toBe("cancelled");
-      expect(await first).toEqual({ status: "failed", reason: "cancelled" });
-      expect(await queued).toEqual({ status: "failed", reason: "cancelled" });
+      expect(await first).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
+      expect(await queued).toEqual({ status: "failed", reason: "cancelled", endedBy: "endUser" });
       expect(modelRequests(stack.fake)).toHaveLength(1);
       const record = await stored(conversation.conversationID);
       expect([record.runningMessageID, record.entries.map((entry) => entry.kind)]).toEqual([null, ["endUserMessage", "turnFailed"]]);

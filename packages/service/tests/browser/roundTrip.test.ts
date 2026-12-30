@@ -124,7 +124,7 @@ describe("the SDK in Chromium", () => {
     const conversation = client.openConversation(unused);
     const before = Date.now();
     const first = await conversation.sendMessage("Hi");
-    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", retryAt: expect.any(String) });
+    expect(first).toMatchObject({ status: "failed", reason: "channelFailed", endedBy: "transport", retryAt: expect.any(String) });
     const wait = Date.parse((first as { retryAt: string }).retryAt) - before;
     expect([wait >= 59_000, wait <= 61_000]).toEqual([true, true]);
     expect(await conversation.sendMessage("Again")).toEqual(first);
@@ -150,7 +150,7 @@ describe("the SDK in Chromium", () => {
     });
     await partial;
     leaving.close();
-    expect(await sent).toMatchObject({ status: "failed", reason: "aborted" });
+    expect(await sent).toMatchObject({ status: "failed", reason: "aborted", endedBy: "client" });
     await new Promise((resolve) => setTimeout(resolve, 7_000));
     const reading = createAssistantClient({ serviceURL, assistantID, getSessionToken, verification: "off" });
     const record = await reading.openConversation(conversation.conversationID).read();

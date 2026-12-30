@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 import { chromium } from "playwright";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createTestAssistant, createTestOrganization, publicDocument } from "../../../service/tests/helpers/api.js";
+import { createTestAssistant, createTestOrganization, newClerkOrganizationID, publicDocument } from "../../../service/tests/helpers/api.js";
 import { requestBodies } from "../../../service/tests/helpers/tools.js";
 import { buildProblems, readBuild } from "../../scripts/buildCheck.js";
 import { portfolioTool } from "../../src/portfolio.js";
@@ -28,7 +28,7 @@ beforeAll(async () => {
   dist = await buildDapp();
   host = await serveStatic(dist);
   stack = await startDappService();
-  const organization = await createTestOrganization(stack.service.url);
+  const organization = await createTestOrganization(stack.service.url, "Example", newClerkOrganizationID());
   organizationID = organization.organizationID;
   const document = publicDocument({ allowedOrigins: [host.origin], clientTools: [portfolioTool] });
   ({ assistantID } = await createTestAssistant(stack.service.url, organization.apiKey.key, document));

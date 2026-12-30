@@ -1,7 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import pg from "pg";
-import { fileURLToPath } from "node:url";
 import type { SessionToken } from "@usewisp/embed-protocol/sessionToken";
 import { createAssistantClient } from "@usewisp/embed-sdk/client";
 import type { AssistantClient } from "@usewisp/embed-sdk/client";
@@ -21,6 +19,9 @@ import { createTestAssistant, createTestOrganization, newClerkOrganizationID, op
 import { memberAuthConfig } from "./memberTokens.js";
 import { fakeQuoteSource } from "./fakeEnclave.js";
 import type { TestAssistant, TestOrganization } from "./api.js";
+import { catalogueRoute } from "../../src/catalogueRefresh.js";
+import { fixtureCataloguePolicy } from "./catalogueFixture.js";
+import type { ProxyModels } from "./catalogueFixture.js";
 import { isTitleRequest, serviceCredential, startFakeProxy } from "./fakeProxy.js";
 import type { FakeProxy, RecordedRequest } from "./fakeProxy.js";
 import { consoleOrigin, memberIssuer } from "./memberTokens.js";
@@ -32,18 +33,6 @@ import { defaultBrowserTokenIssuance } from "../../src/issuanceGate.js";
 export const databaseURL = process.env.TEST_DATABASE_URL ?? "postgres://wisp:wisp@127.0.0.1:5441/wisp_embed";
 
 export const rootKey = randomBytes(32);
-
-export const fixtureCataloguePath = fileURLToPath(new URL("../fixtures/catalogue.json", import.meta.url));
-
-interface CatalogueFile {
-  verdict: string;
-  outputTokens: number;
-  models: Record<string, unknown>[];
-}
-
-export function fixtureCatalogue(): CatalogueFile {
-  return JSON.parse(readFileSync(fixtureCataloguePath, "utf8")) as CatalogueFile;
-}
 
 export interface Stack {
   fake: FakeProxy;
@@ -74,7 +63,7 @@ export function serviceConfig(fake: FakeProxy, overrides: Partial<ServiceConfig>
     port: 0,
     databaseURL,
     proxyURL: fake.url,
-    modelCataloguePath: fixtureCataloguePath,
+    cataloguePolicy: fixtureCataloguePolicy,
     proxyServiceCredential: serviceCredential,
     stallTimeoutMs: 300,
     turnMaxMs: 20_000,
@@ -181,11 +170,12 @@ export function rawFrames(body: string): RawFrame[] {
     });
 }
 
-export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: ServiceLogSink, options: { readDocument?: DocumentReader } = {}): Promise<Stack> {
+export async function startStack(overrides: Partial<ServiceConfig> = {}, log?: ServiceLogSink, options: { readDocument?: DocumentReader; proxyModels?: ProxyModels } = {}): Promise<Stack> {
   const fake = await startFakeProxy();
+  fake.set({ models: options.proxyModels });
   const logs: ServiceLogRecord[] = [];
   const collect: ServiceLogSink = (record) => {
-    if (record.route !== sweepRoute) {
+    if (record.route !== sweepRoute && record.route !== catalogueRoute) {
       logs.push(record);
     }
   };

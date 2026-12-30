@@ -1,5 +1,7 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { AccessField } from "./assistantAccess.js";
+import { ConfirmModal } from "./confirmModal.js";
 import { CopyID } from "./copyID.js";
 import { RefreshButton } from "./refresh.js";
 import {
@@ -22,7 +24,7 @@ import type {
 } from "./assistantForm.js";
 import { Field } from "./formField.js";
 import { formatDateTime } from "./formatting.js";
-import { modelLabel, priceLabel, regionLabel } from "./modelLabels.js";
+import { modelLabel, modelOptionLabel } from "./modelLabels.js";
 import { CancelOnDisconnectField } from "./cancelOnDisconnectField.js";
 import { RealtimeDictationField } from "./realtimeDictationField.js";
 import { ToolEditor } from "./toolEditor.js";
@@ -36,8 +38,48 @@ export interface AssistantEditorProps {
   saveBlocked: boolean;
   onChange: (draft: Draft) => void;
   onSave: () => void;
+  onDelete?: () => Promise<void>;
   knowledgeBase?: ReactNode;
   publicAccess?: ReactNode;
+}
+
+function DeleteSection({
+  assistant,
+  disabled,
+  onDelete,
+}: {
+  assistant: Assistant;
+  disabled: boolean;
+  onDelete: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const name = assistant.document.name;
+  return (
+    <section className="delete-assistant" aria-label="Delete Assistant">
+      <h3>Delete Assistant</h3>
+      <p className="helper-text">
+        Its Conversations and its Knowledge Base files are deleted with it.
+      </p>
+      <button
+        type="button"
+        className="danger-button"
+        disabled={disabled}
+        onClick={() => setConfirming(true)}
+      >
+        Delete Assistant
+      </button>
+      {confirming && (
+        <ConfirmModal
+          title={`Delete ${name}?`}
+          text={`${name}, its Conversations and its Knowledge Base files are deleted. End Users can no longer open it. This cannot be undone.`}
+          actionLabel="Delete"
+          failure="The Assistant could not be deleted. Try again."
+          onConfirm={onDelete}
+          onClose={() => setConfirming(false)}
+        />
+      )}
+    </section>
+  );
 }
 
 function WithdrawalNotice({
@@ -79,6 +121,7 @@ export function AssistantEditor({
   saveBlocked,
   onChange,
   onSave,
+  onDelete,
   knowledgeBase,
   publicAccess,
 }: AssistantEditorProps) {
@@ -192,9 +235,17 @@ export function AssistantEditor({
           >
             {models.map((model) => (
               <option key={model.modelID} value={model.modelID}>
-                {model.label} — {priceLabel(model)} — {regionLabel(model)}
+                {modelOptionLabel(model)}
               </option>
             ))}
+            {draft.model !== "" && models.length === 0 && (
+              <option value={draft.model}>{draft.model}</option>
+            )}
+            {draft.model !== "" && models.length > 0 && !models.some((model) => model.modelID === draft.model) && (
+              <option value={draft.model}>
+                {draft.model} (not in the catalogue)
+              </option>
+            )}
           </select>
         </Field>
         <Field label="Prompt template" error={errors.template}>
@@ -441,6 +492,14 @@ export function AssistantEditor({
           onChange={(checked) => set("cancelOnDisconnect", checked)}
         />
       </fieldset>
+      {assistant && onDelete && (
+        <DeleteSection
+          key={assistant.assistantID}
+          assistant={assistant}
+          disabled={saving}
+          onDelete={onDelete}
+        />
+      )}
     </form>
   );
 }

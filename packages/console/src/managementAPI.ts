@@ -149,6 +149,7 @@ export interface ManagementAPI extends UsageGroupsAPI {
     ifUpdatedAt?: string,
   ) => Promise<Outcome<Assistant>>;
   checkAssistant: (document: AssistantDocument) => Promise<Outcome<void>>;
+  deleteAssistant: (assistantID: string) => Promise<Outcome<void>>;
   listFiles: (assistantID: string) => Promise<Outcome<KnowledgeBase>>;
   uploadFile: (
     assistantID: string,
@@ -171,6 +172,10 @@ function knowledgeBasePath(assistantID: string): string {
   return `/v1/assistants/${encodeURIComponent(assistantID)}/knowledge-base`;
 }
 
+function assistantPath(assistantID: string): string {
+  return `/v1/assistants/${encodeURIComponent(assistantID)}`;
+}
+
 function guarded(path: string, ifUpdatedAt: string | undefined) {
   if (ifUpdatedAt === undefined) {
     return path;
@@ -179,7 +184,7 @@ function guarded(path: string, ifUpdatedAt: string | undefined) {
 }
 
 function replacePath(assistantID: string, ifUpdatedAt: string | undefined) {
-  return guarded(`/v1/assistants/${encodeURIComponent(assistantID)}`, ifUpdatedAt);
+  return guarded(assistantPath(assistantID), ifUpdatedAt);
 }
 
 function publicAccessPath(assistantID: string, ifUpdatedAt: string | undefined) {
@@ -311,6 +316,12 @@ export function createManagementAPI(
     checkAssistant: (document) =>
       call(
         { method: "POST", path: "/v1/assistants/check", body: document },
+        nothing,
+        false,
+      ),
+    deleteAssistant: (assistantID) =>
+      call(
+        { method: "DELETE", path: assistantPath(assistantID) },
         nothing,
         false,
       ),

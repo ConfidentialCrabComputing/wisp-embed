@@ -6,7 +6,11 @@ export function priceLabel(model: Model): string {
 }
 
 export function regionLabel(model: Model): string {
-  return [...new Set(model.regions.map((entry) => entry.region))].join(", ");
+  return [...new Set(model.regions.map((entry) => entry.region).filter((region) => region !== null))].join(", ");
+}
+
+export function modelOptionLabel(model: Model): string {
+  return [model.label, priceLabel(model), regionLabel(model)].filter((part) => part !== "").join(" — ");
 }
 
 export function modelLabel(models: Model[], modelID: string): string {

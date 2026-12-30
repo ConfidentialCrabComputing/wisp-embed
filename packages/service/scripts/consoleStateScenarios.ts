@@ -1,19 +1,8 @@
-import { readFileSync } from "node:fs";
 import type { AssistantDocument } from "../src/assistantDocument.js";
+import { productionCataloguePolicy } from "../src/catalogue.js";
 import { maxFileBytes } from "../src/knowledgeFiles.js";
 
-const catalogue = JSON.parse(
-  readFileSync(new URL("../catalogue.json", import.meta.url), "utf8"),
-) as {
-  models: { modelID: string; default: boolean }[];
-};
-export const defaultModel =
-  catalogue.models.find((model) => model.default)?.modelID ??
-  missingDefaultModel();
-
-function missingDefaultModel(): never {
-  throw new Error("The catalogue has no default model");
-}
+export const defaultModel = productionCataloguePolicy.defaultModelID;
 
 export const failedFileName = "to-mark-failed.txt";
 

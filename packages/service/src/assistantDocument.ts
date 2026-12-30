@@ -220,7 +220,7 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
       if (document.realtimeDictation && !document.dictation) {
         context.addIssue({ code: "custom", message: realtimeWithoutDictation, path: ["realtimeDictation"] });
       }
-      if (document.model !== undefined && !catalogue.find(document.model)) {
+      if (document.model !== undefined && catalogue.models.length > 0 && !catalogue.find(document.model)) {
         context.addIssue({ code: "custom", message: "The model is not in the catalogue", path: ["model"] });
       }
       const fittingImages = imagesWithinBudget(document.limits.imageBytes);
@@ -240,5 +240,5 @@ export function documentSchemaFor(catalogue: Catalogue, purpose: "create" | "rep
         }
       }
     })
-    .transform((document): DocumentInput => ({ ...document, model: document.model ?? catalogue.defaultModel.modelID }));
+    .transform((document): DocumentInput => ({ ...document, model: document.model ?? catalogue.defaultModelID }));
 }
